@@ -179,7 +179,7 @@ function sQuestion() {
   const el = closing
     ? node(`<div class="card">${head}<p class="muted">Interview complete</p>
         ${REMOTE ? qHead(`<div class="script">${esc(C.interview.remote_closing)}</div>`, C.interview.remote_closing)
-          : `<p class="muted">Researcher: read the closing script aloud, then press Stop and save.</p><div class="script">${esc(C.interview.closing)}</div>`}
+          : `<p class="muted">Researcher: press Stop and save first, then read the closing script aloud. It stays on the next screen.</p><div class="script">${esc(C.interview.closing)}</div>`}
         <div class="actions"><button id="prev">Previous</button><button class="primary" id="stop">Stop and save</button></div>${foot}</div>`)
     : node(`<div class="card">${head}<p class="eyebrow">${esc(qs[i].section)} · Question ${i + 1} of ${qs.length}</p>
         ${qHead(`<p class="big">${esc(qs[i].text)}</p>`, qs[i].text)}
@@ -230,7 +230,8 @@ function sReview() {
          <p class="muted">Researcher: you can keep this recording or repeat the interview. A new recording replaces this one.</p>
          <div class="actions"><button class="primary" id="redo">Record the interview again</button><button id="cont">Keep this recording</button></div>`;
   }
-  const el = node(`<div class="card"><h1>Interview recorded</h1>${body}</div>`);
+  const closing = REMOTE ? '' : `<p class="muted" style="margin-top:var(--s5)">Researcher: read the closing script aloud now (the recording has stopped).</p><div class="script">${esc(C.interview.closing)}</div>`;
+  const el = node(`<div class="card"><h1>Interview recorded</h1>${closing}${body}</div>`);
   show(el);
   const on = (id, f) => { const b = el.querySelector('#' + id); if (b) b.onclick = f; };
   on('retry', sUpload); on('cont', () => { if (REMOTE) return go('done'); SESS.phase = 'checklist'; render(); });

@@ -12,7 +12,7 @@ Research prototype and counsellor-facing screening aid. Not a diagnosis tool.
 
     python -m collect.run --local-only --data-dir "~/Library/CloudStorage/OneDrive-<your Sunway folder>/MESA/data/raw"
 
-Open http://localhost:8000/session in Chrome. Flow: you set up the microphone and confirm the signed paper consent, hand the laptop over, the participant does demographics, DASS-21 and the three written prompts, then you read the opening script, press Start recording, and the questions Q1 to Q10 appear one per screen (right/left arrow keys or buttons move on), then you read the closing script and press Stop and save. The audio check runs straight away (repeat the interview if it fails), then you tick the checklist and click Start next participant. Question wording, order and timing are logged identically every time, and the microphone name is saved with each participant. The screen is kept awake while recording. Use the same microphone and room for every participant.
+Open http://localhost:8000/session in Chrome. Flow: you set up the microphone and confirm the signed paper consent, hand the laptop over, the participant does demographics, DASS-21 and the three written prompts, then you read the opening script, press Start recording, and the questions Q1 to Q10 appear one per screen (right/left arrow keys or buttons move on), then you press Stop and save and read the closing script (so it is not recorded). The audio check runs straight away (repeat the interview if it fails), then you tick the checklist and click Start next participant. Question wording, order and timing are logged identically every time, and the microphone name is saved with each participant. The screen is kept awake while recording. Use the same microphone and room for every participant.
 
 The two-device option below (participant on their own phone or laptop, you on /interview) still works.
 
@@ -26,7 +26,7 @@ Data is written straight into a folder synced by the OneDrive desktop app (Sunwa
 
    It prints a participant link, an interviewer link and a 4-digit PIN. A warning appears if the folder is not inside OneDrive.
 3. Participant: collect the signed paper consent form first, give them the PIN, and they open the participant link on a laptop or phone. They do demographics, DASS-21 (one item per screen, skippable) and the three written prompts, then see their code.
-4. Interviewer (this Mac only): open http://localhost:8000/interview, pick the code, enable the mic, read the opening script, press Start, move through Q1 to Q10 with the arrow keys, read the closing script, press Stop and save. The audio quality check runs straight away.
+4. Interviewer (this Mac only): open http://localhost:8000/interview, pick the code, enable the mic, read the opening script, press Start, move through Q1 to Q10 with the arrow keys, press Stop and save, then read the closing script (so it is not recorded). The audio quality check runs straight away.
 5. Tick the post-interview checklist and save.
 
 Notes

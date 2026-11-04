@@ -94,7 +94,7 @@ const now = () => (performance.now() - t0) / 1000;
 
 function showQ() {
   document.querySelectorAll('.q').forEach(e => e.classList.remove('cur'));
-  if (qIdx >= QS.length) { $('current').textContent = 'Interview complete. Read the closing script, then press Stop and save.'; return updateButtons(); }
+  if (qIdx >= QS.length) { $('current').textContent = 'Interview complete. Press Stop and save, then read the closing script aloud.'; return updateButtons(); }
   const q = QS[qIdx]; $('current').textContent = q.id + ': ' + q.text;
   const el = $('q-' + q.id); el.classList.add('cur'); el.scrollIntoView({block: 'center', behavior: 'smooth'});
   updateButtons();
