@@ -1,0 +1,314 @@
+{
+  "support": [
+    {
+      "name": "Befrienders Malaysia",
+      "detail": "03-7627 2929 (24 hours)"
+    },
+    {
+      "name": "Malaysian Mental Health Association",
+      "detail": "03-2780 6803"
+    },
+    {
+      "name": "Sunway Psychology and Counselling Centre",
+      "detail": "03-7491 8622"
+    },
+    {
+      "name": "Sunway Student Life Counselling & Wellness",
+      "detail": "counselling@sunway.edu.my"
+    },
+    {
+      "name": "Emergency services",
+      "detail": "999 (if you or someone else is in immediate danger)"
+    }
+  ],
+  "demographics": [
+    {
+      "id": "age",
+      "label": "Age",
+      "type": "wheel",
+      "min": 18,
+      "max": 40,
+      "start": 21,
+      "over": "41 or older"
+    },
+    {
+      "id": "gender",
+      "label": "Gender",
+      "type": "radio",
+      "options": [
+        "Male",
+        "Female",
+        "Prefer not to say"
+      ],
+      "other": true
+    },
+    {
+      "id": "year",
+      "label": "Year of study",
+      "type": "radio",
+      "options": [
+        "Year 1",
+        "Year 2",
+        "Year 3",
+        "Year 4",
+        "Postgraduate"
+      ]
+    },
+    {
+      "id": "field",
+      "label": "Field of study",
+      "type": "text"
+    },
+    {
+      "id": "living",
+      "label": "Living arrangement",
+      "type": "radio",
+      "options": [
+        "On-campus accommodation",
+        "Off-campus (renting)",
+        "Living with family"
+      ]
+    },
+    {
+      "id": "help_seeking",
+      "label": "Have you ever sought professional help for mental health concerns?",
+      "type": "radio",
+      "options": [
+        "Yes",
+        "No",
+        "Prefer not to say"
+      ]
+    }
+  ],
+  "dass_intro": "Please read each statement and choose a number 0, 1, 2 or 3 which indicates how much the statement applied to you over the past week. There are no right or wrong answers. Do not spend too much time on any statement.",
+  "dass_scale": [
+    {
+      "v": 0,
+      "label": "Did not apply to me at all"
+    },
+    {
+      "v": 1,
+      "label": "Applied to me to some degree, or some of the time"
+    },
+    {
+      "v": 2,
+      "label": "Applied to me to a considerable degree, or a good part of time"
+    },
+    {
+      "v": 3,
+      "label": "Applied to me very much, or most of the time"
+    }
+  ],
+  "dass_items": [
+    "I found it hard to wind down",
+    "I was aware of dryness of my mouth",
+    "I couldn't seem to experience any positive feeling at all",
+    "I experienced breathing difficulty (eg, excessively rapid breathing, breathlessness in the absence of physical exertion)",
+    "I found it difficult to work up the initiative to do things",
+    "I tended to over-react to situations",
+    "I experienced trembling (eg, in the hands)",
+    "I felt that I was using a lot of nervous energy",
+    "I was worried about situations in which I might panic and make a fool of myself",
+    "I felt that I had nothing to look forward to",
+    "I found myself getting agitated",
+    "I found it difficult to relax",
+    "I felt down-hearted and blue",
+    "I was intolerant of anything that kept me from getting on with what I was doing",
+    "I felt I was close to panic",
+    "I was unable to become enthusiastic about anything",
+    "I felt I wasn't worth much as a person",
+    "I felt that I was rather touchy",
+    "I was aware of the action of my heart in the absence of physical exertion (eg, sense of heart rate increase, heart missing a beat)",
+    "I felt scared without any good reason",
+    "I felt that life was meaningless"
+  ],
+  "prompts": [
+    {
+      "id": "C1",
+      "text": "In your own words, describe how you have been feeling emotionally over the past two weeks."
+    },
+    {
+      "id": "C2",
+      "text": "What has been your biggest source of stress or worry recently? How has it been affecting your daily life?"
+    },
+    {
+      "id": "C3",
+      "text": "Describe a recent situation that made you feel anxious, low, or emotionally drained. What happened and how did you respond?"
+    }
+  ],
+  "interview": {
+    "notes": [
+      "Ensure the recording device is tested and running before the session begins.",
+      "Conduct the session in a quiet, private room with minimal background noise.",
+      "Remind the participant they may pause, skip any question, or stop at any time.",
+      "Speak naturally and at a calm, unhurried pace. Do not lead the participant toward any particular emotional response.",
+      "If the participant shows signs of distress, pause and check in before continuing."
+    ],
+    "opening": "Thank you for agreeing to participate in this study. My name is [Researcher Name] and I am a student researcher at Sunway University. This interview will take around 10 to 15 minutes. With your permission, I will be audio-recording this session. The recording will be used solely for research purposes and your identity will remain completely anonymous. You are free to skip any question you are not comfortable answering, and you may stop the interview at any time without any consequence. Do you have any questions before we begin? [Pause for response] Great. Let us begin.",
+    "sections": [
+      {
+        "title": "Section 1: Warm-Up",
+        "minutes": "2 to 3",
+        "purpose": "Establish a neutral speech baseline and put the participant at ease.",
+        "questions": [
+          {
+            "id": "Q1",
+            "text": "To start, could you briefly tell me about yourself: what are you studying, what year you are in, and what a typical day looks like for you?",
+            "purpose": "Neutral baseline, natural conversational speech."
+          },
+          {
+            "id": "Q2",
+            "text": "How have things been going for you generally this semester?",
+            "purpose": "Warm-up, opens the conversation gently."
+          }
+        ]
+      },
+      {
+        "title": "Section 2: Stress and Academic Pressure",
+        "minutes": "3 to 4",
+        "purpose": "Elicit speech reflecting stress and anxiety states.",
+        "questions": [
+          {
+            "id": "Q3",
+            "text": "What would you say are the biggest sources of stress in your life right now, whether academic or personal?",
+            "purpose": "Targets stress indicators."
+          },
+          {
+            "id": "Q4",
+            "text": "Can you describe a recent moment where you felt particularly stressed or overwhelmed? What was happening, and how did it affect you?",
+            "purpose": "Targets anxiety and stress."
+          },
+          {
+            "id": "Q5",
+            "text": "How do you usually cope when you are feeling stressed or anxious? Has that been working for you lately?",
+            "purpose": "Explores coping strategies, affects emotional tone."
+          }
+        ]
+      },
+      {
+        "title": "Section 3: Emotional Well-Being",
+        "minutes": "3 to 4",
+        "purpose": "Elicit speech reflecting emotional and depressive states.",
+        "questions": [
+          {
+            "id": "Q6",
+            "text": "Over the past two weeks, how would you describe your overall mood or emotional state?",
+            "purpose": "Core depression and well-being indicator."
+          },
+          {
+            "id": "Q7",
+            "text": "Have there been times recently where you felt low, unmotivated, or emotionally drained? Can you tell me more about that?",
+            "purpose": "Targets low mood and depression markers."
+          },
+          {
+            "id": "Q8",
+            "text": "Is there anything in your life right now that has been making it harder to feel happy or positive?",
+            "purpose": "Explores negative affect."
+          }
+        ]
+      },
+      {
+        "title": "Section 4: Support and Outlook",
+        "minutes": "2",
+        "purpose": "Return the participant to a neutral or positive emotional state before closing.",
+        "questions": [
+          {
+            "id": "Q9",
+            "text": "Do you feel you have enough support around you, from friends, family, or the university, when you are going through a difficult time?",
+            "purpose": "Positive and social context, returns to neutral."
+          },
+          {
+            "id": "Q10",
+            "text": "Looking ahead, is there anything you are looking forward to or feeling hopeful about?",
+            "purpose": "Positive affect, closes on an uplifting note."
+          }
+        ]
+      }
+    ],
+    "closing": "That brings us to the end of the interview. Thank you so much for sharing. Your responses are really valuable to this research. Just a reminder that everything you have shared is completely confidential and will only be used for academic purposes. Your name will never be attached to your responses. If anything from today's conversation has brought up difficult feelings, please do not hesitate to reach out for support. You can contact Befrienders Malaysia at 03-7627 2929, available 24 hours a day, or the Malaysian Mental Health Association at 03-2780 6803. Do you have any questions for me before we finish? [Pause for response] Thank you again. You will now receive a short debriefing sheet to take with you.",
+    "remote_opening": "This last part is a short spoken interview of about 10 to 15 minutes, and it is audio recorded. Each question appears on the screen. Press the speaker button to hear it read aloud. Answer out loud in your own words, then press Next. You can skip any question by pressing Next, and you can stop at any time with the button at the top of the screen. Please find a quiet, private place before you begin.",
+    "remote_closing": "That brings us to the end of the interview. Thank you so much for sharing. Your responses are really valuable to this research. Everything you have shared is confidential and will only be used for academic purposes. Your name will never be attached to your responses. If anything has brought up difficult feelings, please reach out for support. You can contact Befrienders Malaysia at 03-7627 2929, available 24 hours a day, or the Malaysian Mental Health Association at 03-2780 6803. Press Stop and save to finish."
+  },
+  "checklist": [
+    {
+      "id": "recording_saved",
+      "label": "Recording stopped and saved under participant code"
+    },
+    {
+      "id": "audio_quality_checked",
+      "label": "Audio quality checked (no clipping, dropout, excessive background noise)"
+    },
+    {
+      "id": "debrief_handed",
+      "label": "Debriefing sheet handed to participant"
+    },
+    {
+      "id": "consent_filed",
+      "label": "Consent form filed separately from data"
+    }
+  ],
+  "info": {
+    "title": "Before you begin",
+    "intro": "This is a research study for a Final Year Project at Sunway University. It is developing and testing an AI system that looks at spoken and written responses for signs of stress, anxiety and low mood. It is research only. It does not diagnose you and it is not counselling.",
+    "points": [
+      {
+        "title": "It is your choice",
+        "text": "Taking part is voluntary. You can skip any question, pause, or stop at any time without penalty. It will not affect your academic standing or your relationship with Sunway University."
+      },
+      {
+        "title": "You can withdraw",
+        "text": "If you stop before data analysis begins, everything you have given is deleted and will not be used. Use the Stop and delete my answers button at the top of the screen at any time."
+      },
+      {
+        "title": "Some questions may be hard",
+        "text": "The questions are about stress, anxiety and mood, and they may bring up difficult feelings. If you feel distressed during or after the session, tell the researcher. They will pause the session and check in with you."
+      },
+      {
+        "title": "Your information is confidential",
+        "text": "Your audio recording and answers are labelled with a participant code, not your name, and identifying details are removed before analysis. Data is stored securely in Sunway University OneDrive, is accessible only to the research team, and is used only for academic research related to this project. Your signed consent form is kept separately from your data."
+      },
+      {
+        "title": "What the session involves",
+        "text": "Background questions, the DASS-21 questionnaire and three written prompts, then a spoken interview of about 10 to 15 minutes that is audio recorded. The whole session takes about 25 to 35 minutes."
+      },
+      {
+        "title": "Questions or concerns",
+        "text": "Student researcher: Tan Ee Yern, 22101877@imail.sunway.edu.my. Supervisor: Dr. Teoh Yun Xin, yunxint@imail.sunway.edu.my. For concerns about your rights as a participant: Sunway University School Ethics Committee, fet_ethics@sunway.edu.my."
+      }
+    ],
+    "support_title": "If you feel upset during or after this session",
+    "ack": "I have read this and I understand that I can skip, pause or stop at any time."
+  },
+  "info_sheet": {
+    "pdf": "/static/docs/information-sheet.pdf",
+    "listen": [
+      "Participant Information Sheet Title of Study A Multimodal AI-Based System for Emotion, Stress, Anxiety, and Depression Detection Through Text and Speech Analysis Researcher Name: Tan Ee Yern BCS, Faculty of Engineering and Technology, Sunway University Supervisor: Dr. Teoh Yun Xin, Faculty of Engineering and Technology, Sunway University Objective You are invited to take part in a research study conducted as part of a Final Year Project at Sunway University. The purpose of this study is to develop and evaluate a multimodal artificial intelligence (AI) system that detects signs of emotional state, stress, anxiety, and depression in university students by analysing both spoken (voice/audio) and written (text) responses. This study aims to recruit approximately 15 to 25 Sunway University students.",
+      "Procedures If you agree to take part, you will be asked to complete the following:",
+      "A consent form for this interview session, which will take down your name and signature in agreeance to the terms set within.",
+      "A short audio-recorded, semi-structured interview lasting approximately 10 to 15 minutes, during which you will be asked questions about your general wellbeing, sources of stress, and emotional state. The session will be conducted in a quiet, private room.",
+      "A written questionnaire comprising three parts: (a) brief demographic questions, (b) the DASS-21 (Depression, Anxiety and Stress Scale), a standardised self-report scale, and (c) a small number of open-ended written prompts asking you to describe your recent emotional experiences in your own words. The entire session (interview and questionnaire) is expected to take approximately 25 to 35 minutes in total. Both your audio recording and your written responses will be used as data to train and evaluate the AI detection system. There is no follow-up session required after this visit.",
+      "Right to Refuse or Withdraw Your participation in this study is entirely voluntary. You may refuse to participate, skip any question you are not comfortable answering, or withdraw from the study at any time without penalty or any negative consequences to your academic standing or otherwise. If you withdraw before data analysis has begun, all data you have provided (audio recording, questionnaire responses) will be deleted and will not be used in the study.",
+      "Risks and Discomforts This study involves minimal risk. However, because the interview and questionnaire ask about stress, anxiety, and low mood, some questions may bring up difficult or uncomfortable feelings. You are free to skip any question or pause/stop the session at any time. If you experience distress during or after the session, the researcher will pause the session to check in with you, and you will be provided with referral information for professional support services, including Befrienders Malaysia (03-7627 2929, available 24 hours) and the Malaysian Mental Health Association (03-2780 6803), as well as Sunway University's student counselling services.",
+      "1. Sunway Psychology and Counselling Centre. (03-7491 8622) https://sunwayuniversity.edu.my/sunway-psychology-and-counselling-centre 2. Sunway Student Life Counselling & Wellness (counselling@sunway.edu.my) https://student.sunway.edu.my/campus-life/counselling-wellness Benefits There is no direct personal benefit to you from taking part in this study. Your participation will contribute to research that may help improve early detection tools for student mental health and wellbeing at Sunway University and beyond.",
+      "Compensation No monetary compensation or incentive will be provided for participation in this study.",
+      "Anonymous and Confidential Data Collection This study uses confidential (not anonymous) data collection. You will be assigned a unique participant code, and this code rather than your name will be used to label your audio recording and questionnaire responses. A separate consent form bearing your name will be stored apart from your research data.",
+      "Confidentiality of Records All data collected, including audio recordings and written questionnaire responses, will be kept strictly confidential. Recordings and responses will be labelled only with your participant code, and any information that could identify you will be removed or redacted prior to analysis. Audio recordings will be retained only in a de-identified form, after transcription and feature extraction is complete. All data will be stored in password-protected digital files accessible only to the research team (student researcher and supervisor). Data will be retained only for as long as necessary for the completion of this Final Year Project and any related academic publication, after which it will be securely destroyed, in accordance with Sunway University's data protection and ethics requirements.",
+      "Who to Contact with Questions If you have any questions or concerns about this study, please contact: Student Researcher: Tan Ee Yern [22101877@imail.sunway.edu.my] Supervisor: Dr. Teoh Yun Xin [yunxint@imail.sunway.edu.my] If you have any concerns regarding your rights as a research participant, you may contact the Sunway University School Ethics Committee at fet_ethics@sunway.edu.my. Thank you for considering taking part in this study. Please keep this information sheet for your records."
+    ]
+  },
+  "consent": {
+    "pdf": "/static/docs/consent-form.pdf",
+    "title": "Informed Consent Form",
+    "study": "A Multimodal AI-Based System for Emotion, Stress, Anxiety, and Depression Detection Through Text and Speech Analysis",
+    "lead": "I have read and understood the information provided above (including the Participant Information Sheet) and hereby consent to the following:",
+    "declarations": [
+      "I voluntarily agree to participate in this study and understand that I may withdraw at any time without penalty.",
+      "I understand that my participation involves an audio-recorded interview and a written questionnaire.",
+      "I consent to being audio-recorded for the purposes of this study.",
+      "I consent to the use of my de-identified data (audio-derived data and questionnaire responses) for academic and research purposes only, including possible academic publication.",
+      "I understand that all data will be stored securely in Sunway University OneDrive and analysed anonymously.",
+      "I understand that if I experience distress during the session, I may pause or stop at any time, and that referral information for support services will be made available to me."
+    ],
+    "sign_note": "Type your full name as your signature. You can also draw a signature if you wish. Your name is stored separately from your answers and is never linked to them in any report."
+  }
+}

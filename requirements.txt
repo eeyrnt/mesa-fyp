@@ -1,0 +1,14 @@
+# Exact versions tested together on Python 3.12 (macOS). Bump deliberately and re-run the tests.
+numpy==2.5.4
+scipy==1.18.1
+scikit-learn==1.9.1
+pandas==3.1.0
+joblib==1.6.0
+fastapi==0.161.1
+uvicorn==0.54.0
+python-multipart==0.0.32
+soundfile==0.14.0
+torch==2.14.1
+transformers==5.20.2
+opensmile==2.6.0
+# optional, only for speaker separation (USE_DIARISATION): pyannote.audio

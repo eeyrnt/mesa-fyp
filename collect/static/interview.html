@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MESA Interview</title>
+<link rel="stylesheet" href="/static/style.css">
+</head><body>
+<main class="wide">
+  <div class="card">
+    <h1>MESA Interview (researcher view)</h1>
+    <p class="muted" id="status">Loading...</p>
+    <div class="grid">
+      <div>
+        <label>Participant <select id="code"></select></label>
+        <p class="muted" id="codeInfo"></p>
+        <label>Your name (for the opening script)<input type="text" id="who" maxlength="60"></label>
+      </div>
+      <div>
+        <label>Microphone <select id="mic"></select></label>
+        <div class="row" style="margin:8px 0"><button id="enable">Enable microphone</button><span class="muted" id="rate"></span></div>
+        <div class="meter" id="meter"><div></div></div>
+        <p class="muted" id="micMsg">Speak to test the level. Aim for the bar to move without turning red.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div>
+      <div class="card"><h2>Before you start</h2><ul id="notes"></ul>
+        <h2>Opening script (read aloud, then press Start)</h2><div class="script" id="opening"></div></div>
+      <div class="card"><h2>Questions</h2><div id="questions"></div></div>
+      <div class="card"><h2>Closing script (read aloud, then Stop and save)</h2><div class="script" id="closing"></div></div>
+    </div>
+    <div>
+      <div class="card">
+        <h2>Recording</h2>
+        <div class="row"><button class="primary" id="start" disabled>Start recording</button><button id="stop" disabled>Stop and save</button><span id="timer" class="big">00:00</span></div>
+        <p class="muted">Keyboard: right arrow = next question, left arrow = previous.</p>
+        <div class="big script" id="current">Press Start to begin.</div>
+        <div class="row"><button id="prev" disabled>Previous</button><button id="next" disabled>Next question</button></div>
+        <p id="recMsg" class="muted"></p>
+        <div id="qc"></div>
+      </div>
+      <div class="card"><h2>After the interview</h2><div id="checklist"></div>
+        <label>Interviewer notes (no names or identifying details)<textarea id="notesTxt" style="min-height:80px"></textarea></label>
+        <div class="row" style="margin-top:8px"><button id="saveCheck">Save checklist</button><span id="checkMsg" class="muted"></span></div></div>
+      <div class="card"><h2>Participants</h2><table id="table"></table></div>
+      <div class="card"><h2>Withdrawal</h2><p class="muted">If a participant withdraws, delete all of their data.</p><button class="danger" id="withdraw" disabled>Delete this participant's data</button></div>
+    </div>
+  </div>
+</main>
+<div id="modal-root"></div>
+<script src="/static/interview.js"></script>
+</body></html>

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MESA</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  header.bar nav{display:flex;gap:var(--s1);margin-left:auto}
+  header.bar nav a{color:var(--dim);text-decoration:none;font-size:.9rem;padding:.4rem .8rem;border-radius:999px}
+  header.bar nav a[aria-current=page]{color:#fff;background:rgba(143,107,255,.25)}
+  header.bar .brand{color:#fff;text-decoration:none;margin-right:0}
+  .banner{max-width:var(--wrap);margin:var(--s4) auto 0;padding:var(--s3) var(--s5);border-radius:var(--r-md);
+    border:1px solid rgba(255,200,120,.35);background:rgba(255,190,90,.1);color:#ffd9a3;font-size:.9rem}
+  .roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:var(--s4);margin-top:var(--s5)}
+  .roles a{display:block;color:var(--text);text-decoration:none;height:100%}
+  .roles .card{height:100%;margin:0;transition:border-color .15s,transform .15s}
+  .roles a:hover .card{border-color:rgba(196,176,255,.6);transform:translateY(-2px)}
+  .scales{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:var(--s4);margin:var(--s5) 0}
+  .scale{padding:var(--s4) var(--s5);border-radius:var(--r-md);border:1px solid var(--line);background:rgba(6,2,16,.35)}
+  .scale h3{margin:0 0 var(--s2)}
+  .pill{display:inline-block;padding:.2rem .7rem;border-radius:999px;font-size:.85rem;font-weight:600;background:rgba(255,255,255,.1)}
+  .pill.normal{background:rgba(115,230,180,.16);color:var(--ok)}
+  .pill.mild{background:rgba(255,210,120,.16);color:#ffd27a}
+  .pill.moderate_or_above,.pill.moderate,.pill.severe,.pill.extremely_severe{background:rgba(255,154,154,.16);color:var(--warn)}
+  .hbar{display:grid;grid-template-columns:9.5rem 1fr 3.2rem;gap:var(--s2);align-items:center;font-size:.85rem;margin:6px 0}
+  .hbar .track{height:8px;border-radius:8px;background:rgba(255,255,255,.08);overflow:hidden}
+  .hbar .fill{height:100%;border-radius:8px;background:var(--accent)}
+  .hbar .fill.alt{background:#5fc4d9}.hbar .fill.dim{background:#7d7397}
+  .hbar span:last-child{text-align:right;font-variant-numeric:tabular-nums;color:var(--dim)}
+  .hist button{width:100%;text-align:left;margin:0 0 var(--s2);border-radius:var(--r-sm)}
+  .stat{font-size:1.6rem;font-weight:650;letter-spacing:-.02em}
+  .words{display:flex;flex-wrap:wrap;gap:6px}
+  .words span{padding:.15rem .6rem;border-radius:999px;background:rgba(255,255,255,.07);font-size:.85rem}
+  table.cm td,table.cm th{text-align:center}
+  audio{width:100%;margin-top:var(--s3)}
+</style>
+</head><body>
+<header class="bar" id="bar">
+  <a class="brand" href="/">MESA</a>
+  <nav aria-label="Views"><a href="/student">Student</a><a href="/counsellor">Counsellor</a><a href="/research">Research</a></nav>
+</header>
+<div class="banner" id="demo" hidden><b>Demo model.</b> Trained on synthetic data to show the pipeline works. Results are not meaningful until it is retrained on real participant data.</div>
+<main id="app"><div class="card">Loading...</div></main>
+<script src="/static/recorder.js"></script>
+<script src="/app/app.js"></script>
+</body></html>

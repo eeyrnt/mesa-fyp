@@ -1,0 +1,14 @@
+# Participant data and models must never be committed (ethics: encrypted, restricted access)
+data/*
+!data/.gitkeep
+models/*
+!models/.gitkeep
+*.wav
+*.mp3
+*.m4a
+*.csv
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+results/
