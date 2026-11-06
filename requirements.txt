@@ -11,4 +11,5 @@ soundfile==0.14.0
 torch==2.14.1
 transformers==5.20.2
 opensmile==2.6.0
+google-genai==2.34.0      # AI chat (Gemini on Vertex AI); optional, the scripted chat works without it
 # optional, only for speaker separation (USE_DIARISATION): pyannote.audio

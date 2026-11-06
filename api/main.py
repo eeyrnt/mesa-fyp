@@ -12,7 +12,11 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from typing import Literal
 
+from pydantic import BaseModel, Field
+
+from api import chat
 from ml import config
 
 HERE = Path(__file__).resolve().parent
@@ -76,11 +80,34 @@ def _read(path: Path):
         return None
 
 
+class ChatMsg(BaseModel):
+    role: Literal["user", "model"]
+    text: str = Field(max_length=5000)
+
+
+class ChatIn(BaseModel):
+    messages: list[ChatMsg] = Field(min_length=1, max_length=60)
+    signal: dict | None = None   # the latest /predict "results"; sets the tone of the reply
+
+
+# Plain def: the LLM call blocks, so FastAPI runs it in a worker thread.
+@app.post("/chat")
+def chat_turn(body: ChatIn):
+    if body.messages[-1].role != "user":
+        raise HTTPException(400, "The last message must be from the user")
+    if not chat.available():
+        raise HTTPException(503, "AI chat is not configured on this server")
+    try:
+        return chat.reply([m.model_dump() for m in body.messages], body.signal)
+    except Exception as e:  # provider errors: the page falls back to the scripted chat
+        raise HTTPException(502, f"AI reply failed: {type(e).__name__}")
+
+
 @app.get("/api/model")
 def model_info():
     meta = _read(config.MODELS / "meta.json")
     return {"trained": meta is not None, "meta": meta,
-            "demo": bool(meta) and "synthetic" in str(meta.get("data", ""))}
+            "demo": bool(meta) and "synthetic" in str(meta.get("data", "")), "ai_chat": chat.available()}
 
 
 @app.get("/api/results")
