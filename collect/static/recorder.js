@@ -1,7 +1,7 @@
 // Shared WAV recorder: mono, native sample rate, 16-bit, with echo cancellation, noise suppression and auto gain OFF.
 const MesaRecorder = (() => {
   const WORKLET = "class R extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true;}}registerProcessor('mesa-rec',R);";
-  let stream = null, ctx = null, analyser = null, node = null, chunks = [], total = 0, recording = false, peak = 0, wake = null, hold = false;
+  let stream = null, ctx = null, analyser = null, node = null, chunks = [], total = 0, recording = false, peak = 0, wake = null, hold = false, paused = false;
 
   async function devices() {
     return (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
@@ -24,7 +24,8 @@ const MesaRecorder = (() => {
     await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], {type: 'application/javascript'})));
     node = new AudioWorkletNode(ctx, 'mesa-rec');
     // while the read-aloud voice plays, write silence so the synthetic voice never enters the data
-    node.port.onmessage = e => { if (recording) { chunks.push(hold ? new Float32Array(e.data.length) : e.data); total += e.data.length; } };
+    // while paused, nothing is kept (the pause leaves no gap in the file; the interview log records it)
+    node.port.onmessage = e => { if (recording && !paused) { chunks.push(hold ? new Float32Array(e.data.length) : e.data); total += e.data.length; } };
     const mute = ctx.createGain(); mute.gain.value = 0;
     src.connect(node); node.connect(mute); mute.connect(ctx.destination);
     const track = stream.getAudioTracks()[0];
@@ -39,7 +40,7 @@ const MesaRecorder = (() => {
     return p;
   }
   async function start() {
-    chunks = []; total = 0; peak = 0; hold = false; recording = true;
+    chunks = []; total = 0; peak = 0; hold = false; paused = false; recording = true;
     try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) { wake = null; }  // keep the Mac awake
   }
   function stop() {
@@ -55,5 +56,6 @@ const MesaRecorder = (() => {
     chunks = [];
     return {blob: new Blob([buf], {type: 'audio/wav'}), rate, seconds: n / rate};
   }
-  return {devices, enable, level, start, stop, close, get recording() { return recording; }, get peak() { return peak; }, get ready() { return !!stream; }, set hold(v) { hold = !!v; }};
+  return {devices, enable, level, start, stop, close, get recording() { return recording; }, get peak() { return peak; }, get ready() { return !!stream; }, set hold(v) { hold = !!v; },
+    get paused() { return paused; }, set paused(v) { paused = !!v; }, get seconds() { return ctx ? total / ctx.sampleRate : 0; }};
 })();

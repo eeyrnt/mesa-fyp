@@ -3,7 +3,7 @@
 Writes each session in the layout the analysis code reads:
   <data dir>/STU001/{demographics,dass,text}.json, audio.wav, interview_log.json, status.json
 Set MESA_DATA_DIR to a folder synced by the OneDrive desktop app (Sunway account).
-E-consent (remote /take sessions): the typed name and optional drawn signature go to <consent dir>/STU001.json,
+E-consent (remote /take sessions): the typed name and drawn signature go to <consent dir>/STU001.json,
 outside the research data folder, so names never sit next to answers. In-person /session still uses paper consent.
 """
 import hashlib
@@ -14,6 +14,7 @@ import secrets
 import shutil
 import threading
 import time
+import wave
 from datetime import datetime
 
 from pathlib import Path
@@ -25,8 +26,11 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from ml.audio_qc import check_wav
+from ml.speech_prep import load_audio
 
 HERE = Path(__file__).resolve().parent
+# interview question ids, in order (remote sessions upload one recording per question)
+QIDS = [q["id"] for s in json.loads((HERE / "static" / "content.json").read_text())["interview"]["sections"] for q in s["questions"]]
 CODE_RE = re.compile(r"^STU\d{3,4}$")
 SECTIONS = ("demographics", "dass", "text")
 LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
@@ -125,7 +129,8 @@ def _next_code() -> str:
         last = int(counter.read_text().strip())
     except (FileNotFoundError, ValueError):
         last = 0
-    n = max([last] + existing) + 1
+    floor = int(os.environ.get("MESA_CODE_START", "0"))   # online server starts at 100 so codes never clash with in-person ones
+    n = max([last, floor] + existing) + 1
     counter.write_text(str(n))
     return f"STU{n:03d}"
 
@@ -169,7 +174,9 @@ def _check_consent(c: Optional[ConsentIn]):
         return
     if not (0 < len(c.name.strip()) <= 120) or c.agreed != [True] * N_DECLARATIONS:
         raise HTTPException(400, "Every consent statement must be agreed and your name typed")
-    if c.signature and (len(c.signature) > MAX_SIGNATURE or not c.signature.startswith("data:image/png;base64,")):
+    if not c.signature:
+        raise HTTPException(400, "Please draw your signature")
+    if len(c.signature) > MAX_SIGNATURE or not c.signature.startswith("data:image/png;base64,"):
         raise HTTPException(400, "Bad signature image")
 
 
@@ -251,7 +258,11 @@ async def audio(code: str, request: Request):
         raise HTTPException(400, "Empty recording")
     if len(body) > MAX_AUDIO_BYTES:
         raise HTTPException(413, "Recording too large")
-    tmp = folder / "audio.wav.tmp"
+    q = request.query_params.get("q")             # remote sessions: one recording per interview question
+    if q is not None and q not in QIDS:
+        raise HTTPException(400, "Unknown question")
+    name = f"audio_{q}.wav" if q else "audio.wav"
+    tmp = folder / (name + ".tmp")
     tmp.write_bytes(body)
     try:
         qc = check_wav(str(tmp))
@@ -260,9 +271,42 @@ async def audio(code: str, request: Request):
     if "seconds" not in qc:                      # unreadable file: keep any earlier good recording
         tmp.unlink(missing_ok=True)
         raise HTTPException(400, f"Not a readable audio file: {qc.get('reason', 'unknown error')}")
-    os.replace(tmp, folder / "audio.wav")        # latest recording replaces any earlier attempt
-    _update_status(folder, audio_qc=qc, audio_device=request.query_params.get("device", "")[:120])
+    os.replace(tmp, folder / name)               # latest recording replaces any earlier attempt
+    device = request.query_params.get("device", "")[:120]
+    if not q:
+        _update_status(folder, audio_qc=qc, audio_device=device)
+        return qc
+    with _lock:
+        _combine_answers(folder)
+        by_q = {**_read_json(folder / "status.json", {}).get("audio_qc_by_q", {}), q: qc}
+        _update_status(folder, audio_qc=check_wav(str(folder / "audio.wav")), audio_qc_by_q=by_q, audio_device=device)
     return qc
+
+
+def _combine_answers(folder: Path):
+    """Join the per-question answers, in question order, into audio.wav: the participant-level file training reads."""
+    xs, rate = [], None
+    for q in QIDS:
+        p = folder / f"audio_{q}.wav"
+        if not p.exists():
+            continue
+        x, r = load_audio(str(p))
+        if rate is None:
+            rate = r
+        elif r != rate:                          # a participant switched microphones between answers
+            from math import gcd
+            from scipy.signal import resample_poly
+            g = gcd(rate, r)
+            x = resample_poly(x, rate // g, r // g).astype("float32")
+        xs.append(x)
+    if not xs:
+        return
+    import numpy as np
+    y = (np.clip(np.concatenate(xs), -1, 1) * 32767).astype("<i2")
+    tmp = folder / "audio.wav.tmp"
+    with wave.open(str(tmp), "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate); w.writeframes(y.tobytes())
+    os.replace(tmp, folder / "audio.wav")
 
 
 @app.post("/api/interview_log/{code}")
@@ -270,7 +314,7 @@ async def interview_log(code: str, request: Request):
     folder = _folder(code)
     require_local_or_token(folder, request)
     data = await request.json()
-    if not isinstance(data, list) or len(data) > 200:
+    if not isinstance(data, list) or len(data) > 2000:
         raise HTTPException(422, "Log must be a list")
     _write_json(folder / "interview_log.json", data)
     return {"ok": True}

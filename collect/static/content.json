@@ -226,8 +226,8 @@
       }
     ],
     "closing": "That brings us to the end of the interview. Thank you so much for sharing. Your responses are really valuable to this research. Just a reminder that everything you have shared is completely confidential and will only be used for academic purposes. Your name will never be attached to your responses. If anything from today's conversation has brought up difficult feelings, please do not hesitate to reach out for support. You can contact Befrienders Malaysia at 03-7627 2929, available 24 hours a day, or the Malaysian Mental Health Association at 03-2780 6803. Do you have any questions for me before we finish? [Pause for response] Thank you again. You will now receive a short debriefing sheet to take with you.",
-    "remote_opening": "This last part is a short spoken interview of about 10 to 15 minutes, and it is audio recorded. Each question appears on the screen. Press the speaker button to hear it read aloud. Answer out loud in your own words, then press Next. You can skip any question by pressing Next, and you can stop at any time with the button at the top of the screen. Please find a quiet, private place before you begin.",
-    "remote_closing": "That brings us to the end of the interview. Thank you so much for sharing. Your responses are really valuable to this research. Everything you have shared is confidential and will only be used for academic purposes. Your name will never be attached to your responses. If anything has brought up difficult feelings, please reach out for support. You can contact Befrienders Malaysia at 03-7627 2929, available 24 hours a day, or the Malaysian Mental Health Association at 03-2780 6803. Press Stop and save to finish."
+    "remote_opening": "This last part is a short spoken interview of about 10 to 15 minutes, and it is audio recorded. There are 10 questions, one on each screen. Press the speaker button to hear a question read aloud. When you are ready, press Start recording and answer out loud in your own words. You can pause if you need a moment, and press Stop when you have finished. Each answer is saved as soon as you stop, and you can record it again if you want to. You can skip any question by pressing Next without recording, and you can stop the study at any time with the button at the top of the screen. First, a quick microphone check. Please find a quiet, private place before you begin.",
+    "remote_closing": "That brings us to the end of the interview. Thank you so much for sharing. Your responses are really valuable to this research. Everything you have shared is confidential and will only be used for academic purposes. Your name will never be attached to your responses. If anything has brought up difficult feelings, please reach out for support. You can contact Befrienders Malaysia at 03-7627 2929, available 24 hours a day, or the Malaysian Mental Health Association at 03-2780 6803. Press Finish to complete the study."
   },
   "checklist": [
     {
@@ -309,6 +309,6 @@
       "I understand that all data will be stored securely in Sunway University OneDrive and analysed anonymously.",
       "I understand that if I experience distress during the session, I may pause or stop at any time, and that referral information for support services will be made available to me."
     ],
-    "sign_note": "Type your full name as your signature. You can also draw a signature if you wish. Your name is stored separately from your answers and is never linked to them in any report."
+    "sign_note": "Type your full name and draw your signature. Your name and signature are stored separately from your answers and are never linked to them in any report."
   }
 }

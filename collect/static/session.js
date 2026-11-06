@@ -121,6 +121,7 @@ function sIntro() {
 
 // ---------- 3. spoken interview ----------
 function sInterview() {
+  if (REMOTE) return ({q: tQuestion, closing: tClosing}[SESS.phase] || tReady)();
   if (SESS.phase === 'recording') return sQuestion();   // a re-render during recording keeps going
   ({ready: sReady, review: sReview, checklist: sChecklist}[SESS.phase] || sReady)();
 }
@@ -268,7 +269,7 @@ function sDone() {
 function sCancel() {
   clearInterval(SESS.timer);
   if (MesaRecorder.recording) MesaRecorder.stop();
-  SESS.phase = 'ready'; SESS.blob = null;
+  SESS.phase = 'ready'; SESS.blob = null; SESS.clips = {};
 }
 
 // Read-aloud during recording: mute the input and log the span so analysis can see it.
@@ -318,9 +319,9 @@ function tConsent() {
       <label>Your full name (this is your signature)<input type="text" id="name" maxlength="120" autocomplete="name"></label>
       <label>Date<input type="text" value="${esc(today)}" readonly></label>
     </div>
-    <details><summary class="muted">Draw a signature as well (optional)</summary>
-      <canvas class="sig" id="sig" width="600" height="180" aria-label="Signature drawing area"></canvas>
-      <div class="actions" style="margin-top:var(--s2)"><button type="button" id="clear">Clear drawing</button></div></details>
+    <p style="margin-bottom:var(--s1)"><b>Draw your signature</b> (with your mouse, trackpad or finger)</p>
+    <canvas class="sig" id="sig" width="600" height="180" aria-label="Signature drawing area (required)"></canvas>
+    <div class="actions" style="margin-top:var(--s2)"><button type="button" id="clear">Clear drawing</button></div>
     <p class="muted">${esc(K.sign_note)}</p>
     <div class="err" id="err"></div>
     <div class="actions"><button id="back">Back</button><button class="primary" id="go">I agree, start the study</button></div></div>`);
@@ -339,35 +340,212 @@ function tConsent() {
     const name = el.querySelector('#name').value.trim();
     if (!agreed.every(Boolean)) { err.textContent = 'Please tick every statement to take part. If you do not agree with one, you do not have to take part.'; return; }
     if (!name) { err.textContent = 'Please type your full name as your signature.'; el.querySelector('#name').focus(); return; }
+    if (!drawn) { err.textContent = 'Please draw your signature in the box.'; cv.scrollIntoView({block: 'center'}); return; }
     try {
-      const r = await api('/api/start', 'POST', {pin: S.pin, consent: {name, agreed, signature: drawn ? cv.toDataURL('image/png') : null}});
+      const r = await api('/api/start', 'POST', {pin: S.pin, consent: {name, agreed, signature: cv.toDataURL('image/png')}});
       Object.assign(S, {code: r.code, token: r.token, pin: null, dassIdx: 0});
       go('demographics');
     } catch (e) { err.textContent = /PIN/.test(e.message) ? 'That access code is not right. Go back and check it.' : e.message; }
   };
 }
 
+// ---------- remote mic check: rate, device type and a short voice test, with fixes for each problem ----------
+const MIC_TIPS = {
+  blocked: ['Click the lock or settings icon next to the web address and set Microphone to Allow, then reload this page.',
+    'On a Mac, also open System Settings > Privacy & Security > Microphone and allow your browser.'],
+  rate: ['If you use Bluetooth headphones or AirPods, disconnect them, or choose your computer\'s built-in microphone in the list above. Bluetooth microphones switch to a low-quality mode.',
+    'Windows: Settings > System > Sound > your microphone > Properties, and set the format to 48000 Hz.',
+    'Mac: open Audio MIDI Setup, select your microphone and set the format to 48,000 Hz.', 'Then choose your microphone again in the list above.'],
+  bt: ['Bluetooth microphones record at lower quality. Use your computer\'s built-in microphone or a wired one if you can.'],
+  quiet: ['Move closer to the microphone.', 'Turn up the input volume. Mac: System Settings > Sound > Input. Windows: Settings > System > Sound > Input volume.',
+    'Check the microphone is not muted (some laptops have a mute key or switch).'],
+  loud: ['Move a little further from the microphone.', 'Turn down the input volume in your sound settings.'],
+  noisy: ['Find a quieter place and close the door.', 'Turn off fans, air-conditioning, TV or music if you can.'],
+  browser: ['This works best in Google Chrome or Microsoft Edge on a computer.'],
+};
+const BLUETOOTH = /bluetooth|airpods|hands-?free|headset|buds|bt /i;
+const SAMPLE_LINE = 'Today I woke up, had something to eat, checked my messages and got ready for the day.';
+
+// Voice test: 1.5 s of quiet (noise floor), then 5 s reading a sentence. Levels are sampled from the live meter.
+function micTest(onStage) {
+  return new Promise(resolve => {
+    const quiet = [], speech = [], t0 = performance.now();
+    const loop = () => {
+      const t = (performance.now() - t0) / 1000, p = MesaRecorder.level();
+      if (t < 1.5) quiet.push(p); else if (t < 6.5) speech.push(p);
+      onStage(t < 1.5 ? 'quiet' : 'speak', Math.max(0, Math.ceil(6.5 - t)));
+      if (t < 6.5) return requestAnimationFrame(loop);
+      const q = (a, f) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(f * s.length))] || 0; };
+      resolve({noise: +q(quiet, .5).toFixed(4), speech: +q(speech, .9).toFixed(4), clip: +(speech.filter(v => v > .98).length / (speech.length || 1)).toFixed(3)});
+    };
+    loop();
+  });
+}
+function micVerdict(r) {
+  if (r.speech < 0.04) return ['bad', 'Too quiet', 'We could barely hear you.', 'quiet'];
+  if (r.clip > 0.03) return ['bad', 'Too loud', 'Your voice is distorting.', 'loud'];
+  if (r.speech < r.noise * 2) return ['bad', 'Too noisy', 'Background noise is almost as loud as your voice.', 'noisy'];
+  if (r.noise > 0.05 || r.speech < r.noise * 4) return ['warn', 'A bit noisy', 'It works, but a quieter place would help.', 'noisy'];
+  return ['ok', 'Sounds good', 'Your voice comes through clearly.', null];
+}
+
 function tReady() {
+  SESS.phase = 'ready';
+  const chrome = /Chrome|Edg\//.test(navigator.userAgent) && !/Mobi/.test(navigator.userAgent);
   const el = node(`<div class="card"><p class="eyebrow">Last part</p>
     ${qHead('<h1>Spoken interview</h1>', 'Spoken interview. ' + C.interview.remote_opening)}
-    <div class="split">
-      <div><p>${esc(C.interview.remote_opening)}</p></div>
-      <div>
-        <div id="micbox"></div>
-        <div class="err" id="err"></div>
-        <div class="actions"><button class="primary" id="start" disabled>Start recording</button></div>
-      </div>
-    </div></div>`);
+    <p>${esc(C.interview.remote_opening)}</p>
+    <div class="info"><h2>Microphone check</h2>
+      <p class="muted">This takes about 20 seconds and makes sure your answers record clearly.</p>
+      <div id="micbox"></div>
+      <ul class="checks-list" id="checks"></ul>
+      <div class="actions"><button id="test" disabled>Test my voice</button></div>
+      <div id="testbox" class="script" hidden></div>
+    </div>
+    <div class="err" id="err"></div>
+    <div class="actions"><button class="primary" id="go" disabled>Continue to the interview</button><button class="quiet" id="anyway" hidden>Continue anyway</button></div></div>`);
   show(el);
-  const btn = el.querySelector('#start');
-  el.querySelector('#micbox').appendChild(micPanel(() => { btn.disabled = false; }));
-  btn.onclick = async () => {
-    btn.disabled = true;
-    await MesaRecorder.start();
-    SESS.phase = 'recording'; SESS.qIdx = 0; SESS.t0 = performance.now(); SESS.silentWarned = false;
-    SESS.events = [{t: 0, event: 'start'}, {t: 0, event: sQuestions()[0].id}];
-    SESS.timer = setInterval(sTick, 250);
-    sQuestion();
+  const $ = s => el.querySelector(s), state = {browser: chrome ? 'ok' : 'warn', test: null};
+  const row = (status, title, detail, tips) => `<li class="chk ${status}"><span class="ico" aria-hidden="true">${{ok: '✓', warn: '!', bad: '✕', wait: '•'}[status]}</span>
+    <div><b>${esc(title)}</b>${detail ? ` <span class="muted">${esc(detail)}</span>` : ''}${tips ? `<ul>${MIC_TIPS[tips].map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}</div></li>`;
+  const draw = () => {
+    const m = SESS.mic, rateOk = m && m.rate >= 44100, bt = m && BLUETOOTH.test(m.label);
+    const v = state.test && micVerdict(state.test);
+    $('#checks').innerHTML = [
+      row(state.browser, chrome ? 'Browser supported' : 'Browser may not be supported', '', chrome ? null : 'browser'),
+      m ? row('ok', 'Microphone allowed', m.label) : row(state.blocked ? 'bad' : 'wait', state.blocked ? 'Microphone blocked' : 'Allow the microphone', state.blocked ? '' : 'Press Enable microphone above.', state.blocked ? 'blocked' : null),
+      m ? row(rateOk ? 'ok' : 'bad', rateOk ? 'Recording quality OK' : 'Recording quality too low', `${(m.rate / 1000).toFixed(1)} kHz${rateOk ? '' : ' (needs 44.1 kHz or more)'}`, rateOk ? null : 'rate') : '',
+      m && bt ? row('warn', 'Bluetooth microphone', '', 'bt') : '',
+      m ? row(v ? v[0] : 'wait', v ? 'Voice test: ' + v[1] : 'Voice test', v ? v[2] : 'Press Test my voice.', v ? v[3] : null) : '',
+    ].join('');
+    const pass = m && rateOk && v && v[0] !== 'bad';
+    $('#go').disabled = !pass;
+    $('#anyway').hidden = !(m && state.test && !pass);   // after one full check, never trap a participant
+  };
+  const box = micPanel(() => { state.blocked = false; $('#test').disabled = false; draw(); });
+  const enableBtn = box.querySelector('#enable'), origEnable = enableBtn.onclick;
+  enableBtn.onclick = async () => { await origEnable(); if (!SESS.mic || !MesaRecorder.ready) { state.blocked = true; draw(); } };
+  $('#micbox').appendChild(box);
+  draw();
+  $('#test').onclick = async () => {
+    $('#test').disabled = true; $('#testbox').hidden = false;
+    state.test = await micTest((stage, left) => {
+      $('#testbox').innerHTML = stage === 'quiet' ? '<b>Stay quiet for a moment...</b>'
+        : `<b>Now read this aloud (${left} s):</b><br>"${esc(SAMPLE_LINE)}"`;
+    });
+    $('#testbox').hidden = true; $('#test').disabled = false; $('#test').textContent = 'Test again';
+    draw();
+  };
+  const begin = forced => {
+    SESS.micCheck = {rate: SESS.mic.rate, label: SESS.mic.label, browser: state.browser, ...state.test, verdict: micVerdict(state.test)[1], forced};
+    SESS.t0 = performance.now(); SESS.qIdx = 0; SESS.clips = {};
+    SESS.events = [{t: 0, event: 'mic_check', ...SESS.micCheck}];
+    SESS.phase = 'q'; tQuestion();
+  };
+  $('#go').onclick = () => begin(false);
+  $('#anyway').onclick = () => begin(true);
+}
+
+// ---------- remote interview: one recording per question, with start / pause / resume / stop ----------
+function tQuestion() {
+  SESS.phase = 'q';
+  const qs = sQuestions(), i = SESS.qIdx, q = qs[i], last = i === qs.length - 1;
+  const el = node(`<div class="card">
+    <div class="progress"><div style="width:${(i / qs.length) * 100}%"></div></div>
+    <p class="eyebrow">${esc(q.section)} · Question ${i + 1} of ${qs.length}</p>
+    ${qHead(`<p class="big">${esc(q.text)}</p>`, q.text)}
+    <div class="recbox">
+      <div class="recstate" id="state" role="status"></div>
+      <div class="actions" id="ctrl" style="margin-top:var(--s3)"></div>
+      <div class="meter" id="meter" style="margin-top:var(--s3)"><div></div></div>
+      <div id="saved"></div>
+    </div>
+    <p class="muted">Press Start when you are ready to answer, Pause if you need a moment, and Stop when you have finished. Your answer is saved as soon as you stop. To skip a question, press Next without recording.</p>
+    <p class="err" id="err" role="alert"></p>
+    <div class="actions"><button id="prev" ${i === 0 ? 'disabled' : ''}>Previous</button><button class="primary" id="next">${last ? 'Finish interview' : 'Next question'}</button></div></div>`);
+  show(el);
+  sMeter(el.querySelector('#meter'));
+  const $ = s => el.querySelector(s), log = event => SESS.events.push({t: +snow().toFixed(2), q: q.id, event});
+  let mode = SESS.clips[q.id] ? 'done' : 'idle', timer = null, silentWarned = false;
+
+  const draw = () => {
+    const c = SESS.clips[q.id], secs = MesaRecorder.recording ? MesaRecorder.seconds : c ? c.seconds : 0;
+    $('#state').className = 'recstate ' + mode;
+    $('#state').innerHTML = {
+      idle: 'Not recorded yet',
+      rec: `<span class="dot" aria-hidden="true"></span> Recording ${sfmt(secs)}`,
+      paused: `Paused at ${sfmt(secs)}`,
+      saving: 'Saving your answer...',
+      done: c && c.error ? `<span class="err">Not saved: ${esc(c.error)}</span>` : c && c.qc && !c.qc.ok
+        ? `Saved (${sfmt(secs)}). <span class="err">It may not be very clear: it could be too quiet, too loud or noisy. You can record it again.</span>`
+        : `<span class="ok">✓ Answer saved (${sfmt(secs)})</span>`,
+    }[mode];
+    const B = (id, label, primary) => `<button id="${id}"${primary ? ' class="primary"' : ''}>${label}</button>`;
+    $('#ctrl').innerHTML = {
+      idle: B('start', '● Start recording', true),
+      rec: B('pause', '❚❚ Pause') + B('stop', '■ Stop', true),
+      paused: B('resume', '▶ Resume', true) + B('stop', '■ Stop'),
+      saving: '',
+      done: (c && c.error ? B('retry', 'Try saving again', true) : '') + B('redo', '↻ Record again'),
+    }[mode];
+    $('#saved').innerHTML = mode === 'done' && c && c.url ? `<audio controls src="${c.url}" style="width:100%;margin-top:var(--s3)"></audio>` : '';
+    const on = (id, f) => { const b = el.querySelector('#' + id); if (b) b.onclick = f; };
+    on('start', start); on('redo', () => { if (confirm('Record this answer again? The new recording replaces the saved one.')) start(); });
+    on('pause', () => { MesaRecorder.paused = true; mode = 'paused'; log('pause'); draw(); });
+    on('resume', () => { MesaRecorder.paused = false; mode = 'rec'; log('resume'); draw(); });
+    on('stop', stop); on('retry', () => upload(SESS.clips[q.id]));
+    $('#next').disabled = $('#prev').disabled = mode === 'saving';
+    if (i === 0) $('#prev').disabled = true;
+  };
+  async function start() {
+    $('#err').textContent = '';
+    await MesaRecorder.start(); mode = 'rec'; silentWarned = false; log('start');
+    timer = setInterval(() => {
+      if (!el.isConnected) return clearInterval(timer);
+      if (mode === 'rec' && !silentWarned && MesaRecorder.seconds > 4 && MesaRecorder.peak < 0.002) {
+        silentWarned = true; $('#err').textContent = 'No sound detected. Check that your microphone is on and not muted.';
+      }
+      if (mode === 'rec' || mode === 'paused') $('#state').innerHTML = (mode === 'rec' ? '<span class="dot" aria-hidden="true"></span> Recording ' : 'Paused at ') + sfmt(MesaRecorder.seconds);
+    }, 250);
+    draw();
+  }
+  async function stop() {
+    clearInterval(timer);
+    const r = MesaRecorder.stop(); log('stop');
+    const old = SESS.clips[q.id]; if (old && old.url) URL.revokeObjectURL(old.url);
+    const c = SESS.clips[q.id] = {blob: r.blob, seconds: r.seconds, url: URL.createObjectURL(r.blob)};
+    await upload(c);
+  }
+  async function upload(c) {
+    mode = 'saving'; draw();
+    try { c.qc = await sPost(`/api/audio/${S.code}?q=${encodeURIComponent(q.id)}&device=${encodeURIComponent(SESS.mic ? SESS.mic.label : '')}`, c.blob, true); c.error = null; }
+    catch (e) { c.error = e.message; }
+    if (el.isConnected) { mode = 'done'; draw(); }
+  }
+  const move = async d => {
+    if (mode === 'rec' || mode === 'paused') await stop();
+    const c = SESS.clips[q.id];
+    if (c && c.error) { $('#err').textContent = 'This answer has not been saved yet. Press Try saving again, or record it again.'; return; }
+    if (!c) log('skip');
+    if (d > 0 && last) { SESS.phase = 'closing'; return tClosing(); }
+    SESS.qIdx = i + d; tQuestion();
+  };
+  $('#prev').onclick = () => move(-1);
+  $('#next').onclick = () => move(1);
+  draw();
+}
+
+function tClosing() {
+  const el = node(`<div class="card narrow"><div class="progress"><div style="width:100%"></div></div>
+    <p class="eyebrow">Interview complete</p>
+    ${qHead(`<div class="script">${esc(C.interview.remote_closing)}</div>`, C.interview.remote_closing)}
+    <p class="err" id="err" role="alert"></p>
+    <div class="actions"><button id="prev">Back to the last question</button><button class="primary" id="finish">Finish</button></div></div>`);
+  show(el);
+  el.querySelector('#prev').onclick = () => { SESS.phase = 'q'; SESS.qIdx = sQuestions().length - 1; tQuestion(); };
+  el.querySelector('#finish').onclick = async () => {
+    try { await sPost(`/api/interview_log/${S.code}`, [...SESS.events, {t: +snow().toFixed(2), event: 'finish'}]); go('done'); }
+    catch (e) { el.querySelector('#err').textContent = 'Could not save: ' + e.message + '. Check your connection and press Finish again.'; }
   };
 }
 

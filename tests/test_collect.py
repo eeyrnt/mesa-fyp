@@ -15,6 +15,9 @@ def env(tmp_path, monkeypatch):
     return s, TestClient(s.app), tmp_path
 
 
+SIG = "data:image/png;base64,iVBORw0KGgo="
+
+
 def start(c, pin="1234", consent=True):
     return c.post("/api/start", json={"pin": pin, "consent_collected": consent})
 
@@ -139,9 +142,10 @@ def test_pages_are_never_cached(env):
 def test_remote_econsent_kept_apart_and_token_uploads(env):
     s, c, tmp = env
     remote = TestClient(s.app, client=("203.0.113.5", 5000))
-    ok = {"name": "Test Person", "agreed": [True] * 6}
+    ok = {"name": "Test Person", "agreed": [True] * 6, "signature": SIG}
     assert remote.post("/api/start", json={"pin": "1234", "consent": {**ok, "agreed": [True] * 5 + [False]}}).status_code == 400
     assert remote.post("/api/start", json={"pin": "1234", "consent": {**ok, "name": " "}}).status_code == 400
+    assert remote.post("/api/start", json={"pin": "1234", "consent": {**ok, "signature": None}}).status_code == 400   # drawing required
     r = remote.post("/api/start", json={"pin": "1234", "consent": ok}).json()
     assert r["code"] == "STU001" and remote.get("/take").status_code == 200
     rec = json.loads((tmp / "consent" / "STU001.json").read_text())
@@ -152,3 +156,33 @@ def test_remote_econsent_kept_apart_and_token_uploads(env):
     assert remote.post("/api/audio/STU001", content=body, headers={"X-Token": r["token"]}).status_code == 200
     assert remote.delete("/api/participant/STU001", headers={"X-Token": r["token"]}).status_code == 200
     assert not (tmp / "consent" / "STU001.json").exists()
+
+
+def test_per_question_answers_are_joined_for_training(env):
+    import wave
+    import numpy as np
+    s, c, tmp = env
+    remote = TestClient(s.app, client=("203.0.113.5", 5000))
+    r = remote.post("/api/start", json={"pin": "1234", "consent": {"name": "P", "agreed": [True] * 6, "signature": SIG}}).json()
+    h, code = {"X-Token": r["token"]}, r["code"]
+
+    def clip(seconds, rate=48000):
+        t = np.arange(int(seconds * rate)) / rate
+        x = (0.3 * np.sin(2 * np.pi * 220 * t) * 32767).astype("<i2")
+        p = tmp / f"c{seconds}_{rate}.wav"
+        with wave.open(str(p), "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate); w.writeframes(x.tobytes())
+        return p.read_bytes()
+
+    assert remote.post(f"/api/audio/{code}?q=Q99", content=clip(1), headers=h).status_code == 400
+    assert remote.post(f"/api/audio/{code}?q=Q3", content=clip(2), headers=h).status_code == 200
+    assert remote.post(f"/api/audio/{code}?q=Q1", content=clip(1), headers=h).status_code == 200
+    assert remote.post(f"/api/audio/{code}?q=Q1", content=clip(3), headers=h).status_code == 200   # re-record replaces
+    assert remote.post(f"/api/audio/{code}?q=Q2", content=clip(1, 44100), headers=h).status_code == 200  # other rate is resampled
+    folder = tmp / "raw" / code
+    with wave.open(str(folder / "audio.wav")) as w:
+        assert w.getframerate() == 48000 and abs(w.getnframes() / 48000 - 6.0) < 0.01   # 3 + 1 + 2 seconds
+    st = json.loads((folder / "status.json").read_text())
+    assert set(st["audio_qc_by_q"]) == {"Q1", "Q2", "Q3"} and st["audio_qc"]["seconds"] > 5.9
+    log = [{"t": 0, "event": "mic_check", "rate": 48000}] + [{"t": i, "q": "Q1", "event": "pause"} for i in range(500)]
+    assert remote.post(f"/api/interview_log/{code}", json=log, headers=h).status_code == 200

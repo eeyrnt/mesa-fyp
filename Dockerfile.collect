@@ -1,0 +1,10 @@
+# Online data collection server (collect/, the /take flow) for Google Cloud Run. Small image: no torch.
+# Deploy via ./deploy.sh collect. Data is written to a Cloud Storage bucket mounted at /data.
+FROM python:3.12-slim
+ENV PYTHONUNBUFFERED=1
+WORKDIR /app
+COPY requirements.txt /tmp/requirements.txt
+RUN grep -E "^(numpy|scipy|fastapi|uvicorn|soundfile)==" /tmp/requirements.txt > /tmp/req.txt \
+ && pip install --no-cache-dir -r /tmp/req.txt
+COPY . .
+CMD uvicorn collect.server:app --host 0.0.0.0 --port ${PORT:-8080}

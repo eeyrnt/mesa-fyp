@@ -16,7 +16,7 @@ html{background:var(--bg);font-size:clamp(16px,.35vw + 14.5px,18px);-webkit-text
 body{margin:0;min-height:100vh;min-height:100dvh;color:var(--text);font:400 1rem/1.6 var(--font);font-optical-sizing:auto;
   -webkit-font-smoothing:antialiased;position:relative;overflow-x:hidden}
 body::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;
-  background:url(/static/ribbon.svg) right -8vw bottom -14vh/min(1650px,120vw) auto no-repeat,
+  background:url(/static/ribbon.svg) center/min(1650px,120vw) auto no-repeat,
              radial-gradient(70vmax 55vmax at 8% 0%,rgba(98,54,224,.30),transparent 60%),
              radial-gradient(60vmax 50vmax at 100% 100%,rgba(122,77,245,.20),transparent 60%),
              linear-gradient(160deg,#150a2e,#0d0618 55%,#09040f)}
@@ -170,6 +170,21 @@ canvas.sig{display:block;width:100%;max-width:600px;aspect-ratio:10/3;margin-top
 [data-auto][aria-pressed=true]{border-color:var(--accent-hi);background:rgba(143,107,255,.25)}
 button.say.wide{width:auto;height:auto;padding:.7rem 1.2rem;border-radius:999px;display:inline-flex;gap:var(--s2);align-items:center;margin:0;color:var(--text)}
 @media (max-width:860px){iframe.pdf{display:none}}
+
+/* remote mic check and per-question recorder */
+.checks-list{list-style:none;padding:0;margin:var(--s4) 0;display:grid;gap:var(--s2)}
+.chk{display:flex;gap:var(--s3);align-items:flex-start;padding:var(--s2) var(--s3);border-radius:var(--r-sm);border:1px solid rgba(255,255,255,.08);background:rgba(6,2,16,.25)}
+.chk .ico{flex:none;display:grid;place-items:center;width:1.6rem;height:1.6rem;border-radius:50%;font-weight:700;font-size:.85rem;background:rgba(255,255,255,.1);color:var(--dim)}
+.chk.ok .ico{background:rgba(115,230,180,.2);color:var(--ok)}
+.chk.warn .ico{background:rgba(255,210,120,.2);color:#ffd27a}
+.chk.bad .ico{background:rgba(255,154,154,.2);color:var(--warn)}
+.chk.bad{border-color:rgba(255,154,154,.35)}
+.chk ul{margin:var(--s1) 0 0;padding-left:1.1rem;font-size:.9rem;color:var(--dim)}
+.recbox{margin:var(--s5) 0 var(--s3);padding:var(--s4) var(--s5);border-radius:var(--r-md);background:rgba(6,2,16,.38);border:1px solid rgba(255,255,255,.08)}
+.recstate{font-weight:600;font-variant-numeric:tabular-nums;display:flex;gap:var(--s2);align-items:center;flex-wrap:wrap}
+.recstate .dot{width:.7rem;height:.7rem;border-radius:50%;background:#ff5a6e;animation:recblink 1s infinite}
+.recstate.rec{color:#ffb3bd}.recstate.paused{color:#ffd27a}
+@keyframes recblink{50%{opacity:.25}}
 
 [hidden]{display:none !important}
 @media (max-width:520px){header.bar{gap:var(--s1)}header.bar button{padding:.4rem .7rem;font-size:.8rem}header.bar .brand{display:none}}
