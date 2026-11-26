@@ -1,6 +1,7 @@
 """Model comparison from CP1 Table 15, on the same participant-level folds as ml.train.
 
-Usage:  python -m ml.compare --data data/raw     (writes results/comparison.md and .json)
+Usage:  python -m ml.compare --data data/raw [--binary]   (writes results/comparison[_binary].md and .json)
+--binary: normal vs elevated (mild or above), more stable than 3 classes when bands have 2 or 3 people.
 All transformers are frozen (n is too small to fine-tune); every row uses the same logistic head
 unless named otherwise, so differences come from the representation.
 """
@@ -72,41 +73,45 @@ def features(inc, text_embedders, speech_embedders, compare_fn, cache_dir=config
     return F
 
 
-def run(data_dir, text_embedders, speech_embedders, compare_fn=None, results_dir=config.RESULTS, cache_dir=config.EMB_DIR):
+def run(data_dir, text_embedders, speech_embedders, compare_fn=None, results_dir=config.RESULTS, cache_dir=config.EMB_DIR, binary=False):
     df = build_table(str(data_dir))
     inc = df[df.included].reset_index(drop=True)
     F = features(inc, text_embedders, speech_embedders, compare_fn, cache_dir)
     Xt = next(X for m, X in F.values() if m == "text")         # primary pair = first entry of each dict
     Xs = next(X for n, (m, X) in F.items() if m == "speech" and "SVM" not in n)
     texts = inc.text.to_numpy()
-    out = {"n": int(len(inc)), "subscales": {}}
+    collapse, k = (dass.COLLAPSE_2, 2) if binary else (dass.COLLAPSE_3, 3)
+    out = {"n": int(len(inc)), "binary": binary, "subscales": {}}
     for sub in config.SUBSCALES:
-        y = np.array([dass.COLLAPSE_3[v] for v in inc[f"{sub}_band"]])
-        k = 3
+        y = np.array([collapse[v] for v in inc[f"{sub}_band"]])
         rows = {"Majority class": ("-", np.tile(np.eye(k)[np.bincount(y, minlength=k).argmax()], (len(y), 1))),
                 "TF-IDF + logistic": ("text", _tfidf_proba(texts, y, k))}
         for n, (mod, X) in F.items():
             rows[n] = (mod, None if "SVM" in n else oof_proba(X, y, k))
         rows["Late fusion (primary)"] = ("text+speech", _late_fusion(Xt, Xs, y, k))
         rows["Early fusion (concatenate)"] = ("text+speech", oof_proba(np.hstack([Xt, Xs]), y, k))
-        res = {}
+        res = {"_class_counts": np.bincount(y, minlength=k).tolist()}
         for n, (mod, P) in rows.items():
             pred = _svm_pred(F[n][1], y) if P is None else P.argmax(1)
             res[n] = {"modality": mod, **report(y, pred, P), "ci95": _ci(y, pred)}
         out["subscales"][sub] = res
     results_dir = Path(results_dir)
     results_dir.mkdir(parents=True, exist_ok=True)
-    (results_dir / "comparison.json").write_text(json.dumps(out, indent=2))
-    (results_dir / "comparison.md").write_text(_markdown(out))
+    stem = "comparison_binary" if binary else "comparison"
+    (results_dir / f"{stem}.json").write_text(json.dumps(out, indent=2))
+    (results_dir / f"{stem}.md").write_text(_markdown(out))
     print(_markdown(out))
     return out
 
 
 def _markdown(out):
-    L = [f"# MESA model comparison (n={out['n']}, 3-class, participant-level CV)", "",
-         "Frozen transformers + logistic head unless named. Chance macro F1 is about 0.33; 'Majority class' is the floor.", ""]
+    b = out.get("binary")
+    L = [f"# MESA model comparison (n={out['n']}, {'binary: normal vs elevated' if b else '3-class'}, participant-level CV)", "",
+         f"Frozen transformers + logistic head unless named. Chance macro F1 is about {0.5 if b else 0.33}; 'Majority class' is the floor.", ""]
     for sub, res in out["subscales"].items():
-        L += [f"## {sub}", "", "| Model | Modality | Macro F1 [95% CI] | Accuracy | Kappa | AUC |", "|---|---|---|---|---|---|"]
+        res = dict(res)
+        counts = res.pop("_class_counts")
+        L += [f"## {sub}", "", f"Class counts: {counts}", "", "| Model | Modality | Macro F1 [95% CI] | Accuracy | Kappa | AUC |", "|---|---|---|---|---|---|"]
         for n, m in res.items():
             auc = f"{m['auc_ovr']:.2f}" if "auc_ovr" in m else "n/a"
             L.append(f"| {n} | {m['modality']} | {m['macro_f1']:.2f} [{m['ci95'][0]:.2f}, {m['ci95'][1]:.2f}] | {m['accuracy']:.2f} | {m['kappa']:+.2f} | {auc} |")
@@ -117,11 +122,12 @@ def _markdown(out):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default=str(config.DATA_RAW))
+    ap.add_argument("--binary", action="store_true", help="normal vs elevated instead of 3 bands")
     a = ap.parse_args()
     from .embed import SpeechEmbedder, TextEmbedder
     from .speech_baseline import compare_features
     run(a.data, {k: TextEmbedder(v) for k, v in TEXT_MODELS.items()},
-        {k: SpeechEmbedder(v) for k, v in SPEECH_MODELS.items()}, compare_features)
+        {k: SpeechEmbedder(v) for k, v in SPEECH_MODELS.items()}, compare_features, binary=a.binary)
 
 
 if __name__ == "__main__":

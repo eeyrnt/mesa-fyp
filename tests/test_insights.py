@@ -64,7 +64,11 @@ def test_compare_runs_all_models(tmp_path):
     out = compare.run(tmp_path / "raw", {"t": fake_text}, {"s": fake_speech}, compare_fn=fake_speech,
                       results_dir=tmp_path / "res", cache_dir=tmp_path / "emb")
     rows = out["subscales"]["stress"]
+    rows.pop("_class_counts")
     assert set(rows) == {"Majority class", "TF-IDF + logistic", "t", "s", "ComParE_2016 + SVM", "Late fusion (primary)", "Early fusion (concatenate)"}
     assert all(0 <= r["macro_f1"] <= 1 and -1 <= r["kappa"] <= 1 for r in rows.values())
     assert rows["Majority class"]["kappa"] == 0 and "auc_ovr" not in rows["ComParE_2016 + SVM"]
     assert (tmp_path / "res" / "comparison.md").exists()
+    b = compare.run(tmp_path / "raw", {"t": fake_text}, {"s": fake_speech}, results_dir=tmp_path / "res", cache_dir=tmp_path / "emb", binary=True)
+    assert len(b["subscales"]["stress"]["_class_counts"]) == 2 and 0 <= b["subscales"]["stress"]["t"]["auc_ovr"] <= 1
+    assert "normal vs elevated" in (tmp_path / "res" / "comparison_binary.md").read_text()

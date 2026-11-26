@@ -24,5 +24,6 @@ def report(y_true, y_pred, proba=None) -> dict:
            "kappa": float(np.nan_to_num(cohen_kappa_score(y_true, y_pred)))}   # undefined (one label) = no agreement
     if proba is not None and len(np.unique(y_true)) == np.asarray(proba).shape[1]:
         P = np.asarray(proba) + 1e-12
-        out["auc_ovr"] = float(roc_auc_score(y_true, P / P.sum(1, keepdims=True), multi_class="ovr", average="macro"))
+        P = P / P.sum(1, keepdims=True)
+        out["auc_ovr"] = float(roc_auc_score(y_true, P[:, 1]) if P.shape[1] == 2 else roc_auc_score(y_true, P, multi_class="ovr", average="macro"))
     return out
