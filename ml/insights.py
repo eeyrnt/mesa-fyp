@@ -292,11 +292,19 @@ def _markdown(res) -> str:
         L += ["", f"{len(e['correlations'])} tests. Speech emotions come from a model tuned on acted American English (IEMOCAP: neutral, "
               "happy, angry, sad); text emotions from a 7-emotion text model. No emotion ground truth was collected, so these are "
               "model estimates, not validated emotion labels."]
+    if "empath" in res:
+        L += ["", "## 8. Word categories and DASS scores (Empath, LIWC-style; Spearman, BH-adjusted q)", "",
+              "| Subscale | Category | rho [95% CI] | q |", "|---|---|---|---|"]
+        ranked = sorted((r for r in res["empath"] if r["rho"] is not None), key=lambda r: -abs(r["rho"]))
+        for r in ranked[:15]:
+            L.append(f"| {r['subscale']} | {r['feature']} | {r['rho']:+.2f} [{_fmt(r['ci95'][0])}, {_fmt(r['ci95'][1])}] | {_fmt(r['q_bh'], 3)} |")
+        L += ["", f"{len(res['empath'])} tests (categories used by at least 3 participants). Empath is a free, open lexicon "
+              "that its authors report correlates r = 0.91 with LIWC; it stands in for LIWC-22, which needs a licence."]
     return "\n".join(L)
 
 
 def run(data_dir, text_embed, speech_embed, results_dir=config.RESULTS, cache_dir=config.EMB_DIR,
-        collapse3=True, C=0.1, boot=500, emotion_text=None, emotion_speech=None):
+        collapse3=True, C=0.1, boot=500, emotion_text=None, emotion_speech=None, empath=None):
     df = build_table(str(data_dir))
     inc = df[df.included].reset_index(drop=True)
     if len(inc) < 10:
@@ -323,6 +331,12 @@ def run(data_dir, text_embed, speech_embed, results_dir=config.RESULTS, cache_di
             _, prof = features(inc, {"t": emotion_text} if emotion_text else {}, {"s": emotion_speech} if emotion_speech else {}, None, cache_dir)
             res["emotions"] = {"mean": {c: float(prof[c].mean()) for c in prof},
                                "correlations": voice_correlations(prof, inc, boot, cols=list(prof))}
+        if empath is not None:                        # CP1's LIWC interpretability role
+            from .embed import cached
+            E = pd.DataFrame(np.stack([cached(cache_dir, "text", r.participant, empath.name + r.text, lambda r=r: empath(r.text))
+                                       for r in inc.itertuples()]), columns=empath.categories)
+            E = E.loc[:, (E > 0).sum() >= 3]          # categories used by at least 3 participants
+            res["empath"] = voice_correlations(E, inc, boot, cols=list(E))
     res = _clean(res)
     out = Path(results_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -337,8 +351,9 @@ def main():
     ap.add_argument("--data", default=str(config.DATA_RAW))
     ap.add_argument("--boot", type=int, default=500)
     a = ap.parse_args()
-    from .embed import EmotionSpeech, EmotionText, SpeechEmbedder, TextEmbedder
-    run(a.data, TextEmbedder(), SpeechEmbedder(), boot=a.boot, emotion_text=EmotionText(), emotion_speech=EmotionSpeech())
+    from .embed import EmotionSpeech, EmotionText, EmpathFeatures, SpeechEmbedder, TextEmbedder
+    run(a.data, TextEmbedder(), SpeechEmbedder(), boot=a.boot, emotion_text=EmotionText(), emotion_speech=EmotionSpeech(),
+        empath=EmpathFeatures())
 
 
 if __name__ == "__main__":

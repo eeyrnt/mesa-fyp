@@ -11,6 +11,7 @@ from pathlib import Path
 
 import joblib
 import numpy as np
+from scipy.stats import binomtest
 from sklearn.metrics import confusion_matrix
 
 from . import config, dass
@@ -51,6 +52,18 @@ def bootstrap(y, preds: dict, B: int, seed: int = config.SEED):
     return ci, diffs
 
 
+def mcnemar(y, preds: dict) -> dict:
+    """Exact McNemar (Dietterich, 1998): fusion vs each single modality on the same participants.
+    b = only fusion right, c = only the other right; two-sided exact binomial on the b + c discordant people."""
+    out = {}
+    for other in ("text", "speech"):
+        f_ok, o_ok = preds["fusion"] == y, preds[other] == y
+        b, c = int((f_ok & ~o_ok).sum()), int((~f_ok & o_ok).sum())
+        out[f"fusion_vs_{other}"] = {"only_fusion_right": b, "only_other_right": c,
+                                     "p_two_sided": float(binomtest(b, b + c, 0.5).pvalue) if b + c else 1.0}
+    return out
+
+
 def _features(inc, text_embed, speech_embed, cache_dir):
     tname, sname = getattr(text_embed, "name", "text"), getattr(speech_embed, "name", "speech")
     Xt, Xs = [], []
@@ -76,6 +89,14 @@ def _markdown(res):
         for name, d in r["paired"].items():
             L.append(f"- {sub} {name}: mean {d['mean']:+.3f}, CI [{d['ci95'][0]:+.3f}, {d['ci95'][1]:+.3f}], "
                      f"p={d['p_one_sided']:.3f}, Bonferroni p={min(1.0, d['p_one_sided'] * m):.3f}")
+    L += ["", "Exact McNemar test (same participants; counts are people only one model got right; Bonferroni p = p x "
+              f"{m}):", ""]
+    for sub, r in res["subscales"].items():
+        for name, d in r["mcnemar"].items():
+            L.append(f"- {sub} {name}: only fusion right {d['only_fusion_right']}, only other right {d['only_other_right']}, "
+                     f"p={d['p_two_sided']:.3f}, Bonferroni p={min(1.0, d['p_two_sided'] * m):.3f}")
+    L += ["", "The planned Wilcoxon signed-rank test on per-fold scores is not reported: with at most 5 folds its smallest "
+              "possible two-sided p-value is 2/2^5 = 0.0625, above alpha = 0.05."]
     return "\n".join(L)
 
 
@@ -100,7 +121,7 @@ def run(data_dir, text_embed, speech_embed, models_dir=config.MODELS, results_di
         res["subscales"][sub] = {
             "class_counts": np.bincount(y, minlength=k).tolist(),
             "metrics": {c: report(y, preds[c], probs[c]) for c in preds},
-            "ci95": ci, "paired": diffs, "alpha_per_fold": alphas,
+            "ci95": ci, "paired": diffs, "mcnemar": mcnemar(y, preds), "alpha_per_fold": alphas,
             "confusion_fusion": confusion_matrix(y, preds["fusion"], labels=list(range(k))).tolist(),
         }
         alpha = tune_alpha(oof_proba(Xt, y, k, C), oof_proba(Xs, y, k, C), y, macro_f1)

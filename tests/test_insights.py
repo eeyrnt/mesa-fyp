@@ -30,6 +30,13 @@ class FakeEmotion:
         return np.concatenate([p / p.sum(), v])
 
 
+class FakeEmpath:
+    name, categories = "fake-empath", [f"c{i}" for i in range(32)]
+
+    def __call__(self, t):
+        return fake_text(t)
+
+
 def test_acoustic_features_recover_pitch(tmp_path):
     synth.make(str(tmp_path / "s"), n=1)
     f = insights.acoustic_features(str(tmp_path / "s" / "STU001" / "audio.wav"))
@@ -51,7 +58,10 @@ def test_insights_end_to_end(tmp_path):
     from ml.ingest import build_table
     assert build_table(str(tmp_path / "raw"))["mode"].value_counts().to_dict() == {"online": 14, "in_person": 15, "unknown": 1}
     res = insights.run(tmp_path / "raw", fake_text, fake_speech, results_dir=tmp_path / "res", cache_dir=tmp_path / "emb", boot=60,
-                       emotion_text=FakeEmotion(fake_text, ["anger", "joy"]), emotion_speech=FakeEmotion(fake_speech, ["neu", "sad"]))
+                       emotion_text=FakeEmotion(fake_text, ["anger", "joy"]), emotion_speech=FakeEmotion(fake_speech, ["neu", "sad"]),
+                       empath=FakeEmpath())
+    assert res["empath"] and {r["feature"] for r in res["empath"]} <= set(FakeEmpath.categories)
+    assert "## 8. Word categories" in (tmp_path / "res" / "insights.md").read_text()
     assert set(res["emotions"]["mean"]) == {"text_anger", "text_joy", "speech_neu", "speech_sad"}
     assert len(res["emotions"]["correlations"]) == 12 and "## 7. Emotion profiles" in (tmp_path / "res" / "insights.md").read_text()
     assert (tmp_path / "res" / "insights.md").exists()
@@ -88,3 +98,12 @@ def test_compare_runs_all_models(tmp_path):
     b = compare.run(tmp_path / "raw", {"t": fake_text}, {"s": fake_speech}, results_dir=tmp_path / "res", cache_dir=tmp_path / "emb", binary=True)
     assert len(b["subscales"]["stress"]["_class_counts"]) == 2 and 0 <= b["subscales"]["stress"]["t"]["auc_ovr"] <= 1
     assert "normal vs elevated" in (tmp_path / "res" / "comparison_binary.md").read_text()
+
+
+def test_mcnemar_counts_discordant_people():
+    from ml.train import mcnemar
+    y = np.array([0, 1, 2, 0, 1, 2, 0, 1])
+    preds = {"fusion": y.copy(), "text": np.array([0, 1, 2, 0, 0, 0, 0, 0]), "speech": y.copy()}
+    m = mcnemar(y, preds)
+    assert m["fusion_vs_text"]["only_fusion_right"] == 3 and m["fusion_vs_text"]["only_other_right"] == 0
+    assert abs(m["fusion_vs_text"]["p_two_sided"] - 0.25) < 1e-9 and m["fusion_vs_speech"]["p_two_sided"] == 1.0

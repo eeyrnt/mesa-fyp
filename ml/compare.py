@@ -24,7 +24,8 @@ from .fusion import fuse, tune_alpha
 from .heads import fit_clf, oof_proba, proba_full
 from .ingest import build_table
 
-TEXT_MODELS = {"DistilBERT (primary)": "distilbert-base-uncased", "BERT-base": "bert-base-uncased"}
+TEXT_MODELS = {"DistilBERT (primary)": "distilbert-base-uncased", "BERT-base": "bert-base-uncased",
+               "RoBERTa-large": "roberta-large", "MentalBERT": "mental/mental-bert-base-uncased"}   # MentalBERT is gated: hf auth login
 SPEECH_MODELS = {"Wav2Vec2-base (primary)": "facebook/wav2vec2-base", "HuBERT-base": "facebook/hubert-base-ls960"}
 EMOTION_TEXT = "DistilRoBERTa emotion-tuned"
 EMOTION_SPEECH = "Wav2Vec2-base IEMOCAP-tuned"
@@ -135,9 +136,10 @@ def main():
     ap.add_argument("--data", default=str(config.DATA_RAW))
     ap.add_argument("--binary", action="store_true", help="normal vs elevated instead of 3 bands")
     a = ap.parse_args()
-    from .embed import EmotionSpeech, EmotionText, SpeechEmbedder, TextEmbedder
+    from .embed import EmotionSpeech, EmotionText, EmpathFeatures, GloveAverage, SpeechEmbedder, TextEmbedder
     from .speech_baseline import compare_features
-    run(a.data, {**{k: TextEmbedder(v) for k, v in TEXT_MODELS.items()}, EMOTION_TEXT: EmotionText()},
+    run(a.data, {**{k: TextEmbedder(v) for k, v in TEXT_MODELS.items()}, EMOTION_TEXT: EmotionText(),
+                 "Empath categories (LIWC substitute)": EmpathFeatures(), "GloVe average": GloveAverage()},
         {**{k: SpeechEmbedder(v) for k, v in SPEECH_MODELS.items()}, EMOTION_SPEECH: EmotionSpeech()}, compare_features, binary=a.binary)
 
 

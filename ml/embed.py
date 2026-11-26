@@ -165,3 +165,34 @@ class EmotionSpeech:
                 out = self._m(inp.input_values.to(self.dev), output_hidden_states=True)
             vecs.append(np.concatenate([_softmax(out.logits[0].cpu().numpy()), out.hidden_states[-1][0].mean(0).cpu().numpy()]))
         return np.mean(vecs, axis=0)
+
+
+class EmpathFeatures:
+    """Empath (Fast et al., 2016): ~194 LIWC-style word categories, normalised by word count. Free substitute for
+    LIWC-22. `categories` names the columns, for interpretation."""
+    name = "empath"
+
+    def __init__(self):
+        from empath import Empath
+        self._e = Empath()
+        self.categories = sorted(self._e.analyze("x", normalize=True))
+
+    def __call__(self, text: str) -> np.ndarray:
+        r = self._e.analyze(text, normalize=True) if text.strip() else {}
+        return np.array([r.get(c, 0.0) for c in self.categories], dtype=np.float32)
+
+
+class GloveAverage:
+    """Mean GloVe vector of the in-vocabulary words: the lightweight non-Transformer baseline (CP1's CNN-GloVe
+    cannot be trained from scratch on this sample size)."""
+
+    def __init__(self, model_name: str = "glove-wiki-gigaword-100"):
+        self.name, self._kv = model_name, None
+
+    def __call__(self, text: str) -> np.ndarray:
+        import re
+        if self._kv is None:
+            import gensim.downloader
+            self._kv = gensim.downloader.load(self.name)
+        words = [w for w in re.findall(r"[a-z']+", text.lower()) if w in self._kv]
+        return np.mean([self._kv[w] for w in words], axis=0) if words else np.zeros(self._kv.vector_size, np.float32)
