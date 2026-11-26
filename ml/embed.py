@@ -94,3 +94,74 @@ class SpeechEmbedder:
                 out = self._m(inp.input_values.to(self.dev), output_hidden_states=True)
             vecs.append(out.hidden_states[self.layer][0].mean(0).cpu().numpy())
         return np.mean(vecs, axis=0)
+
+
+def _labels(model_name):
+    """Emotion names from the model config only (no weights), so cached runs still know them."""
+    from transformers import AutoConfig
+    c = AutoConfig.from_pretrained(model_name)
+    return [c.id2label[i] for i in range(c.num_labels)]
+
+
+def _softmax(z):
+    e = np.exp(z - z.max())
+    return e / e.sum()
+
+
+class EmotionText:
+    """Public text emotion classifier (7 Ekman-style emotions). Returns [emotion probabilities | mean-pooled last layer];
+    `labels` names the first len(labels) values. Chunked like TextEmbedder, averaged by chunk length."""
+
+    def __init__(self, model_name: str = config.EMOTION_TEXT_MODEL):
+        self.name, self._m = model_name, None
+        self.labels = _labels(model_name)
+
+    def _load(self):
+        if self._m is None:
+            from transformers import AutoModelForSequenceClassification, AutoTokenizer
+            self.dev = _device()
+            self.tok = AutoTokenizer.from_pretrained(self.name)
+            self._m = AutoModelForSequenceClassification.from_pretrained(self.name).to(self.dev).eval()
+
+    def __call__(self, text: str) -> np.ndarray:
+        import torch
+        self._load()
+        ids = self.tok(text, add_special_tokens=False)["input_ids"] or [self.tok.unk_token_id]
+        vecs, weights = [], []
+        for i in range(0, len(ids), 510):
+            chunk = [self.tok.cls_token_id] + ids[i:i + 510] + [self.tok.sep_token_id]
+            with torch.no_grad():
+                out = self._m(input_ids=torch.tensor([chunk], device=self.dev), output_hidden_states=True)
+            vecs.append(np.concatenate([_softmax(out.logits[0].cpu().numpy()), out.hidden_states[-1][0].mean(0).cpu().numpy()]))
+            weights.append(len(chunk))
+        return np.average(vecs, axis=0, weights=weights)
+
+
+class EmotionSpeech:
+    """Wav2Vec2-base fine-tuned on IEMOCAP (4 emotions). Returns [emotion probabilities | mean-pooled last layer],
+    averaged over the same 20 s segments as SpeechEmbedder. Last layer, because fine-tuning changes the top layers most."""
+
+    def __init__(self, model_name: str = config.EMOTION_SPEECH_MODEL):
+        self.name, self._m = model_name, None
+        self.labels = _labels(model_name)
+
+    def _load(self):
+        if self._m is None:
+            from transformers import AutoFeatureExtractor, AutoModelForAudioClassification
+            self.dev = _device()
+            self.fe = AutoFeatureExtractor.from_pretrained(self.name)
+            self._m = AutoModelForAudioClassification.from_pretrained(self.name).to(self.dev).eval()
+
+    def __call__(self, path: str) -> np.ndarray:
+        import torch
+        self._load()
+        segs = speech_prep.segments(speech_prep.prepare(path))
+        if not segs:
+            raise ValueError(f"No usable speech found in {path}")
+        vecs = []
+        for s in segs:
+            inp = self.fe(s, sampling_rate=config.SR, return_tensors="pt")
+            with torch.no_grad():
+                out = self._m(inp.input_values.to(self.dev), output_hidden_states=True)
+            vecs.append(np.concatenate([_softmax(out.logits[0].cpu().numpy()), out.hidden_states[-1][0].mean(0).cpu().numpy()]))
+        return np.mean(vecs, axis=0)

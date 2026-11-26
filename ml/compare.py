@@ -2,7 +2,8 @@
 
 Usage:  python -m ml.compare --data data/raw [--binary]   (writes results/comparison[_binary].md and .json)
 --binary: normal vs elevated (mild or above), more stable than 3 classes when bands have 2 or 3 people.
-All transformers are frozen (n is too small to fine-tune); every row uses the same logistic head
+All transformers are frozen (n is too small to fine-tune). The emotion-tuned rows are the CP1 two-stage
+transfer: stage 1 is the public emotion fine-tuning (IEMOCAP for speech), stage 2 the head trained here; every row uses the same logistic head
 unless named otherwise, so differences come from the representation.
 """
 import argparse
@@ -10,6 +11,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
@@ -24,6 +26,8 @@ from .ingest import build_table
 
 TEXT_MODELS = {"DistilBERT (primary)": "distilbert-base-uncased", "BERT-base": "bert-base-uncased"}
 SPEECH_MODELS = {"Wav2Vec2-base (primary)": "facebook/wav2vec2-base", "HuBERT-base": "facebook/hubert-base-ls960"}
+EMOTION_TEXT = "DistilRoBERTa emotion-tuned"
+EMOTION_SPEECH = "Wav2Vec2-base IEMOCAP-tuned"
 
 
 def _tfidf_proba(texts, y, k):
@@ -58,25 +62,30 @@ def _ci(y, pred, B=1000, seed=config.SEED):
 
 
 def features(inc, text_embedders, speech_embedders, compare_fn, cache_dir=config.EMB_DIR):
-    """name -> (modality, X). Same cache keys as ml.train, so the primary embeddings are not recomputed."""
-    F = {}
-    for label, emb in text_embedders.items():
-        n = getattr(emb, "name", label)
-        F[label] = ("text", np.stack([cached(cache_dir, "text", r.participant, n + r.text, lambda r=r: emb(r.text)) for r in inc.itertuples()]))
-    for label, emb in speech_embedders.items():
-        n = getattr(emb, "name", label)
-        F[label] = ("speech", np.stack([cached(cache_dir, "speech", r.participant, file_key(r.audio_path, n), lambda r=r: emb(r.audio_path))
-                                        for r in inc.itertuples()]))
+    """name -> (modality, X), plus a DataFrame of emotion probabilities from any embedder with `labels`.
+    Same cache keys as ml.train, so the primary embeddings are not recomputed."""
+    F, prof = {}, {}
+    for mod, embs in (("text", text_embedders), ("speech", speech_embedders)):
+        for label, emb in embs.items():
+            n = getattr(emb, "name", label)
+            key = (lambda r: n + r.text) if mod == "text" else (lambda r: file_key(r.audio_path, n))
+            arg = (lambda r: r.text) if mod == "text" else (lambda r: r.audio_path)
+            X = np.stack([cached(cache_dir, mod, r.participant, key(r), lambda r=r: emb(arg(r))) for r in inc.itertuples()])
+            labels = getattr(emb, "labels", None)
+            if labels:                                    # emotion models: [probabilities | embedding]
+                prof.update({f"{mod}_{e}": X[:, i] for i, e in enumerate(labels)})
+                X = X[:, len(labels):]
+            F[label] = (mod, X)
     if compare_fn is not None:
         F["ComParE_2016 + SVM"] = ("speech", np.stack([cached(cache_dir, "opensmile", r.participant, file_key(r.audio_path, "ComParE_2016"),
                                                               lambda r=r: compare_fn(r.audio_path)) for r in inc.itertuples()]))
-    return F
+    return F, pd.DataFrame(prof)
 
 
 def run(data_dir, text_embedders, speech_embedders, compare_fn=None, results_dir=config.RESULTS, cache_dir=config.EMB_DIR, binary=False):
     df = build_table(str(data_dir))
     inc = df[df.included].reset_index(drop=True)
-    F = features(inc, text_embedders, speech_embedders, compare_fn, cache_dir)
+    F, prof = features(inc, text_embedders, speech_embedders, compare_fn, cache_dir)
     Xt = next(X for m, X in F.values() if m == "text")         # primary pair = first entry of each dict
     Xs = next(X for n, (m, X) in F.items() if m == "speech" and "SVM" not in n)
     texts = inc.text.to_numpy()
@@ -90,6 +99,8 @@ def run(data_dir, text_embedders, speech_embedders, compare_fn=None, results_dir
             rows[n] = (mod, None if "SVM" in n else oof_proba(X, y, k))
         rows["Late fusion (primary)"] = ("text+speech", _late_fusion(Xt, Xs, y, k))
         rows["Early fusion (concatenate)"] = ("text+speech", oof_proba(np.hstack([Xt, Xs]), y, k))
+        if not prof.empty:                                 # interpretable stand-in for the CP1 LIWC baseline
+            rows[f"Emotion profile ({prof.shape[1]} probabilities)"] = ("emotion", oof_proba(prof.to_numpy(), y, k))
         res = {"_class_counts": np.bincount(y, minlength=k).tolist()}
         for n, (mod, P) in rows.items():
             pred = _svm_pred(F[n][1], y) if P is None else P.argmax(1)
@@ -124,10 +135,10 @@ def main():
     ap.add_argument("--data", default=str(config.DATA_RAW))
     ap.add_argument("--binary", action="store_true", help="normal vs elevated instead of 3 bands")
     a = ap.parse_args()
-    from .embed import SpeechEmbedder, TextEmbedder
+    from .embed import EmotionSpeech, EmotionText, SpeechEmbedder, TextEmbedder
     from .speech_baseline import compare_features
-    run(a.data, {k: TextEmbedder(v) for k, v in TEXT_MODELS.items()},
-        {k: SpeechEmbedder(v) for k, v in SPEECH_MODELS.items()}, compare_features, binary=a.binary)
+    run(a.data, {**{k: TextEmbedder(v) for k, v in TEXT_MODELS.items()}, EMOTION_TEXT: EmotionText()},
+        {**{k: SpeechEmbedder(v) for k, v in SPEECH_MODELS.items()}, EMOTION_SPEECH: EmotionSpeech()}, compare_features, binary=a.binary)
 
 
 if __name__ == "__main__":

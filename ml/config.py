@@ -9,6 +9,8 @@ RESULTS = ROOT / "results"
 
 TEXT_MODEL = "distilbert-base-uncased"
 SPEECH_MODEL = "facebook/wav2vec2-base"
+EMOTION_TEXT_MODEL = "j-hartmann/emotion-english-distilroberta-base"   # 7 emotions; card states no licence, cite it
+EMOTION_SPEECH_MODEL = "superb/wav2vec2-base-superb-er"                # Wav2Vec2-base tuned on IEMOCAP, Apache-2.0
 SPEECH_LAYER = 6            # hidden layer to pool; middle layers usually carry more paralinguistic info. Tune it.
 
 SR = 16000                  # Wav2Vec2 input rate

@@ -19,6 +19,17 @@ def fake_speech(path):
     return np.array([zcr * sr / 2, np.sqrt((x ** 2).mean())] + [0.0] * 6, dtype=np.float32)
 
 
+class FakeEmotion:
+    """[probabilities | embedding] like the real emotion models."""
+    def __init__(self, fn, labels):
+        self.fn, self.labels, self.name = fn, labels, "fake-" + labels[0]
+
+    def __call__(self, x):
+        v = self.fn(x)
+        p = np.exp(v[:len(self.labels)] - v[:len(self.labels)].max())
+        return np.concatenate([p / p.sum(), v])
+
+
 def test_acoustic_features_recover_pitch(tmp_path):
     synth.make(str(tmp_path / "s"), n=1)
     f = insights.acoustic_features(str(tmp_path / "s" / "STU001" / "audio.wav"))
@@ -39,7 +50,10 @@ def test_insights_end_to_end(tmp_path):
         f.rename(f.with_name(f"STU1{f.name[4:]}"))
     from ml.ingest import build_table
     assert build_table(str(tmp_path / "raw"))["mode"].value_counts().to_dict() == {"online": 14, "in_person": 15, "unknown": 1}
-    res = insights.run(tmp_path / "raw", fake_text, fake_speech, results_dir=tmp_path / "res", cache_dir=tmp_path / "emb", boot=60)
+    res = insights.run(tmp_path / "raw", fake_text, fake_speech, results_dir=tmp_path / "res", cache_dir=tmp_path / "emb", boot=60,
+                       emotion_text=FakeEmotion(fake_text, ["anger", "joy"]), emotion_speech=FakeEmotion(fake_speech, ["neu", "sad"]))
+    assert set(res["emotions"]["mean"]) == {"text_anger", "text_joy", "speech_neu", "speech_sad"}
+    assert len(res["emotions"]["correlations"]) == 12 and "## 7. Emotion profiles" in (tmp_path / "res" / "insights.md").read_text()
     assert (tmp_path / "res" / "insights.md").exists()
     json.loads((tmp_path / "res" / "insights.json").read_text())                 # valid JSON, NaN-free
     for sub in ("depression", "anxiety", "stress"):
@@ -61,11 +75,13 @@ def test_insights_end_to_end(tmp_path):
 def test_compare_runs_all_models(tmp_path):
     from ml import compare
     synth.make(str(tmp_path / "raw"), n=20, seed=4)
-    out = compare.run(tmp_path / "raw", {"t": fake_text}, {"s": fake_speech}, compare_fn=fake_speech,
+    et, es = FakeEmotion(fake_text, ["anger", "joy", "sadness"]), FakeEmotion(fake_speech, ["neu", "sad"])
+    out = compare.run(tmp_path / "raw", {"t": fake_text, "et": et}, {"s": fake_speech, "es": es}, compare_fn=fake_speech,
                       results_dir=tmp_path / "res", cache_dir=tmp_path / "emb")
     rows = out["subscales"]["stress"]
     rows.pop("_class_counts")
-    assert set(rows) == {"Majority class", "TF-IDF + logistic", "t", "s", "ComParE_2016 + SVM", "Late fusion (primary)", "Early fusion (concatenate)"}
+    assert set(rows) == {"Majority class", "TF-IDF + logistic", "t", "s", "ComParE_2016 + SVM", "Late fusion (primary)", "Early fusion (concatenate)",
+                         "et", "es", "Emotion profile (5 probabilities)"}
     assert all(0 <= r["macro_f1"] <= 1 and -1 <= r["kappa"] <= 1 for r in rows.values())
     assert rows["Majority class"]["kappa"] == 0 and "auc_ovr" not in rows["ComParE_2016 + SVM"]
     assert (tmp_path / "res" / "comparison.md").exists()

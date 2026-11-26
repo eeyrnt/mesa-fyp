@@ -1,4 +1,4 @@
-"""Insights: what the models pick up, where text and speech agree or fail, and which voice features track DASS scores.
+"""Insights: what the models pick up, where text and speech agree or fail, and which voice features and emotions track DASS scores.
 
 Usage:  python -m ml.insights --data data/raw
 Writes results/insights.json and results/insights.md. Everything here is DESCRIPTIVE and EXPLORATORY: with a small
@@ -104,11 +104,11 @@ def _bh(p):
     return q
 
 
-def voice_correlations(feats: pd.DataFrame, inc: pd.DataFrame, B: int, seed: int = config.SEED) -> list:
+def voice_correlations(feats: pd.DataFrame, inc: pd.DataFrame, B: int, seed: int = config.SEED, cols=FEATURES) -> list:
     rng, rows = np.random.default_rng(seed), []
     for sub in config.SUBSCALES:
         y = inc[f"{sub}_score"].to_numpy(float)
-        for f in FEATURES:
+        for f in cols:
             v = feats[f].to_numpy(float)
             ok = ~np.isnan(v)
             row = {"subscale": sub, "feature": f, "n": int(ok.sum()), "rho": None, "p": None, "ci95": [None, None]}
@@ -280,11 +280,23 @@ def _markdown(res) -> str:
           "Speech well above text (and above about 70%) means the voice embeddings also encode the microphone and room. "
           "If scores also differ between the groups, the speech model may be partly predicting the session type, "
           "so read speech results with that in mind."]
+    if "emotions" in res:
+        e = res["emotions"]
+        L += ["", "## 7. Emotion profiles (public emotion models, descriptive)", "",
+              "Average predicted share of each emotion across participants: "
+              + ", ".join(f"{c} {v:.0%}" for c, v in sorted(e["mean"].items(), key=lambda kv: -kv[1])), "",
+              "| Subscale | Emotion | rho [95% CI] | q |", "|---|---|---|---|"]
+        ranked = sorted((r for r in e["correlations"] if r["rho"] is not None), key=lambda r: -abs(r["rho"]))
+        for r in ranked[:12]:
+            L.append(f"| {r['subscale']} | {r['feature']} | {r['rho']:+.2f} [{_fmt(r['ci95'][0])}, {_fmt(r['ci95'][1])}] | {_fmt(r['q_bh'], 3)} |")
+        L += ["", f"{len(e['correlations'])} tests. Speech emotions come from a model tuned on acted American English (IEMOCAP: neutral, "
+              "happy, angry, sad); text emotions from a 7-emotion text model. No emotion ground truth was collected, so these are "
+              "model estimates, not validated emotion labels."]
     return "\n".join(L)
 
 
 def run(data_dir, text_embed, speech_embed, results_dir=config.RESULTS, cache_dir=config.EMB_DIR,
-        collapse3=True, C=0.1, boot=500):
+        collapse3=True, C=0.1, boot=500, emotion_text=None, emotion_speech=None):
     df = build_table(str(data_dir))
     inc = df[df.included].reset_index(drop=True)
     if len(inc) < 10:
@@ -306,6 +318,11 @@ def run(data_dir, text_embed, speech_embed, results_dir=config.RESULTS, cache_di
         res["voice"] = voice_correlations(feats, inc, boot)
         res["regression"] = regression(Xt, Xs, inc, folds)
         res["modes"] = mode_check(inc, Xt, Xs, ys, preds)
+        if emotion_text or emotion_speech:
+            from .compare import features
+            _, prof = features(inc, {"t": emotion_text} if emotion_text else {}, {"s": emotion_speech} if emotion_speech else {}, None, cache_dir)
+            res["emotions"] = {"mean": {c: float(prof[c].mean()) for c in prof},
+                               "correlations": voice_correlations(prof, inc, boot, cols=list(prof))}
     res = _clean(res)
     out = Path(results_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -320,8 +337,8 @@ def main():
     ap.add_argument("--data", default=str(config.DATA_RAW))
     ap.add_argument("--boot", type=int, default=500)
     a = ap.parse_args()
-    from .embed import SpeechEmbedder, TextEmbedder
-    run(a.data, TextEmbedder(), SpeechEmbedder(), boot=a.boot)
+    from .embed import EmotionSpeech, EmotionText, SpeechEmbedder, TextEmbedder
+    run(a.data, TextEmbedder(), SpeechEmbedder(), boot=a.boot, emotion_text=EmotionText(), emotion_speech=EmotionSpeech())
 
 
 if __name__ == "__main__":
