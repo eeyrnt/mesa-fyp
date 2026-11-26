@@ -115,7 +115,7 @@ function inputPanel({title, intro, prompt, button, onResult}) {
     <div class="split">
       <div><h2>Write it</h2><textarea id="t" maxlength="20000" aria-label="${esc(prompt)}" placeholder="Type here (optional)"></textarea></div>
       <div><h2>Or say it</h2>
-        <p class="muted">Speak for 30 seconds or more in a quiet place. The recording is analysed and then deleted.</p>
+        <p class="muted">Speak for 30 seconds or more in a quiet place. MESA reads both what is said (automatic transcript) and how it sounds. The recording is analysed and then deleted.</p>
         <div class="recbar" id="recbar" role="status" hidden><span class="dot" aria-hidden="true"></span> Recording <span id="time">0 s</span></div>
         <div class="actions" style="margin-top:0"><button id="rec">Start recording</button></div>
         <div class="meter" style="margin-top:var(--s3)"><div id="lvl"></div></div>
@@ -174,7 +174,7 @@ function home() {
 const GENTLE = {normal: 'Within the usual range', mild: 'Some signs', moderate: 'Signs worth talking about', moderate_or_above: 'Signs worth talking about',
   severe: 'Signs worth talking about', extremely_severe: 'Signs worth talking about'};
 const NOUN = {depression: 'Low mood', anxiety: 'Anxiety', stress: 'Stress'};
-const CRISIS = /suicid|kill (my ?self|me)|end (my life|it all)|self[- ]?harm|hurt(ing)? my ?self|want(ed)? to die|(don'?t|do not) want to (live|be here)|no reason to live/i;
+const CRISIS = /suicid|kill(ing)? my ?self|kill me|end(ing)? (my (own )?life|it all)|take my (own )?life|self[- ]?harm|(hurt|cut)(ting)? my ?self|want(ed)? to die|wanna die|(don'?t|do not) want to (live|be (here|alive))|no reason to live|better off dead|not worth living/i;
 // [pattern, reply, unless]: first rule that matches, is not vetoed by `unless`, and has not been used this check-in.
 // Social rule only fires on disconnection words; friends or walks mentioned as coping get the coping reply instead.
 const REFLECT = [
@@ -219,7 +219,7 @@ const TONE_LABEL = {steady: 'steady and light', gentle: 'extra gentle', careful:
 // computed from everything the student has typed and said so far, sets the tone. Both end in the same summary.
 function student() {
   const texts = [], clips = [], convo = [];
-  let step = -1, recording = false, t0 = 0, timer = null, crisisShown = false, ack = 0, ai = false, usedReplies = new Set(), ai3 = null, dass = null, didActivity = false;
+  let step = -1, recording = false, t0 = 0, timer = null, crisisShown = false, ack = 0, ai = false, usedReplies = new Set(), ai3 = null, dass = null, didActivity = false, last = null;
   const el = node(`<div class="chat">
     <div class="chat-head"><span class="avatar" aria-hidden="true">M</span>
       <div><h1>Check in with Mesa</h1><p class="muted">Nothing you write or say is saved. Mesa is a research tool, not a diagnosis.</p></div></div>
@@ -272,7 +272,7 @@ function student() {
     convo.push({role: 'user', text: text || `[Voice message, ${Math.round(clip.seconds)} seconds]`});
     const t = typing();
     let signal = null;
-    try { signal = (await predict(texts.join('\n\n'), clips.length ? await joinWav(clips) : null)).results; } catch (e) {}
+    try { const j = await predict(texts.join('\n\n'), clips.length ? await joinWav(clips) : null); signal = j.results; if (clip) { t.remove(); await spokenCrisis(j); log.append(t); } } catch (e) {}
     try {
       const r = await fetch('/chat', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({messages: convo.slice(-40), signal})});
       const j = await r.json();
@@ -290,13 +290,24 @@ function student() {
 
   async function next() {
     step++;
-    if (step < C.prompts.length) { await bot(`${STEPS[step] || 'Next one.'} <b>${esc(C.prompts[step].text)}</b>`); openInput(); return; }
+    if (step < C.prompts.length) { await bot(`<span class="muted small">Question ${step + 1} of ${C.prompts.length}</span><br>${STEPS[step] || 'Next one.'} <b>${esc(C.prompts[step].text)}</b>`); openInput(); return; }
     if (!texts.length && !clips.length) {
       await bot('I need at least one answer, typed or spoken, to put a summary together. Want to try again?');
       return chips([['Start over']], student);
     }
+    if (last) return chips([['See my summary'], ['Change my last answer']], ([c]) => {
+      me(esc(c));
+      if (c.startsWith('See')) return finish();
+      (last === 'text' ? texts : clips).pop(); last = null; step -= 2; next();
+    });
     finish();
   }
+
+  const crisis = () => { crisisShown = true; return bot(`<b>Thank you for telling me. Your safety matters most right now.</b> Please reach out to someone today:
+        <ul class="support"><li><b>Befrienders Malaysia</b>: 03-7627 2929 (24 hours)</li><li><b>Emergency services</b>: 999 if you are in immediate danger</li></ul>
+        If you are on campus, Sunway Student Life Counselling is at counselling@sunway.edu.my. You can keep chatting with me too.`, 'alert'); };
+  // Voice messages are transcribed on the server, so the same rule-based check covers spoken words.
+  const spokenCrisis = async j => { if (j && j.transcript && CRISIS.test(j.transcript) && !crisisShown) await crisis(); };
 
   async function answer({text, clip}) {
     comp.hidden = true; $('#err').textContent = '';
@@ -305,11 +316,9 @@ function student() {
       clips.push(clip.blob);
       me(`<span class="voice">${MIC} Voice message, ${Math.round(clip.seconds)} s</span><audio controls src="${URL.createObjectURL(clip.blob)}"></audio>`);
     }
+    last = clip ? 'clip' : 'text';
     if (text && CRISIS.test(text) && !crisisShown) {
-      crisisShown = true;
-      const m = await bot(`<b>Thank you for telling me. Your safety matters most right now.</b> Please reach out to someone today:
-        <ul class="support"><li><b>Befrienders Malaysia</b>: 03-7627 2929 (24 hours)</li><li><b>Emergency services</b>: 999 if you are in immediate danger</li></ul>
-        If you are on campus, Sunway Student Life Counselling is at counselling@sunway.edu.my. You can keep chatting with me too.`, 'alert');
+      const m = await crisis();
       if (ai) { convo.push({role: 'user', text}, {role: 'model', text: m.textContent.trim()}); return openInput(); }
     } else if (ai) {
       return aiReply(text, clip);
@@ -332,6 +341,7 @@ function student() {
     try { j = await predict(texts.join('\n\n'), clips.length ? await joinWav(clips) : null); }
     catch (e) { clearTimeout(slow); t.remove(); await bot('Sorry, something went wrong on my side: ' + esc(e.message)); return chips([['Try again']], finish); }
     clearTimeout(slow); t.remove();
+    await spokenCrisis(j);
     ai3 = j.results;
     const R = ai3, level = Math.max(...SCALES.map(s => TO3.indexOf(R[s].band)));
     await bot(`<p class="eyebrow" style="margin-bottom:var(--s2)">What MESA picked up (experimental)</p><div class="mini">${SCALES.map(s =>
@@ -472,7 +482,7 @@ function student() {
     if (recording) { MesaRecorder.stop(); resetRec(); }
     comp.hidden = true;
     if (ai) { me('See my summary'); return finish(); }
-    me('Skip'); await bot('No problem.'); next();
+    me('Skip'); last = null; await bot('No problem.'); next();
   };
   const meter = () => { if (!recording) return; $('#lvl').style.width = Math.min(100, MesaRecorder.level() * 100) + '%'; requestAnimationFrame(meter); };
   function resetRec() { clearInterval(timer); recording = false; $('#recbar').hidden = true; mic.classList.remove('on'); mic.setAttribute('aria-label', 'Record a voice message'); }
@@ -508,13 +518,14 @@ function counsellorResult(entry) {
   const R = entry.results;
   show(node(`<div class="card" aria-live="polite"><p class="eyebrow">${esc(entry.ref || 'Unlabelled')} · ${esc(new Date(entry.at).toLocaleString('en-GB'))} · ${entry.used.text ? 'text' : ''}${entry.used.text && entry.used.voice ? ' + ' : ''}${entry.used.voice ? 'voice' : ''}</p>
     <h1>Screening result</h1>
+    ${entry.transcript ? `<p class="muted"><b>Heard in the recording</b> (automatic transcript, may contain errors; not saved): "${esc(entry.transcript)}"</p>` : ''}
     <div class="scales">${SCALES.map(s => {
       const r = R[s], P = pcts(r.probabilities);
       return `<div class="scale"><h3>${cap(s)}</h3><p><span class="pill ${r.band}">${BAND[r.band]}</span> <span class="muted">model leaning: ${lean(r.confidence)}</span></p>
         ${Object.entries(r.probabilities).map(([b, v]) => hbar(BAND[b], v, b === r.band ? '' : 'dim', () => P[b] + '%')).join('')}
         <p class="muted" style="margin:var(--s1) 0 0;font-size:.85em">Model probabilities, not calibrated.</p>
         <p class="muted" style="margin:var(--s3) 0 0">Weight given to each input</p>
-        ${hbar('Text', r.modality_weights.text)}${hbar('Voice', r.modality_weights.speech, 'alt')}</div>`;
+        ${hbar('Words', r.modality_weights.text)}${hbar('Voice tone', r.modality_weights.speech, 'alt')}</div>`;
     }).join('')}</div>
     <p class="muted">${esc(entry.disclaimer)} Bands estimate DASS-21 severity from language and voice. Confirm with the DASS-21 itself and a clinical conversation.</p>
     <div class="info"><h2>Referral options</h2>${supportHtml()}</div>
@@ -529,7 +540,7 @@ function counsellor() {
     prompt: C.prompts[0].text, button: 'Analyse', onResult: (j, used) => {
       const entry = {at: Date.now(), ref: document.getElementById('ref').value.trim(), used, results: j.results, disclaimer: j.disclaimer};
       try { sessionStorage.setItem(HKEY, JSON.stringify([entry, ...history()].slice(0, 50))); } catch (e) {}
-      counsellorResult(entry);
+      counsellorResult({...entry, transcript: j.transcript});   // the transcript is shown once, never kept in history
     }});
   const card = app.querySelector('.card');
   card.insertBefore(node(`<p><label>Reference (optional, no names or ID numbers)<input type="text" id="ref" maxlength="40" placeholder="e.g. Session 3"></label></p>`), card.querySelector('.big'));
@@ -607,7 +618,7 @@ async function research() {
       <div class="scales">${SCALES.map(s => {
         const e = I.errors[s], w = I.words[s], g = I.regression[s];
         return `<div class="scale"><h3>${cap(s)}</h3>
-          <p class="muted">Leans on <b>${e.leans_on === 'speech' ? 'voice' : 'text'}</b>. Text and voice agree on ${pct(e.text_speech_agree)} of participants; at least one is right for ${pct(e.either_modality_correct)}.</p>
+          <p class="muted">Fusion weight leans on <b>${e.leans_on === 'speech' ? 'voice' : 'text'}</b>. Text and voice agree on ${pct(e.text_speech_agree)} of participants; at least one is right for ${pct(e.either_modality_correct)}.</p>
           <p class="muted" style="margin-bottom:var(--s1)">Words linked to higher scores</p><div class="words">${w.elevated.slice(0, 6).map(x => `<span>${esc(x.word)}</span>`).join('')}</div>
           <p class="muted" style="margin:var(--s3) 0 0">Score regression (Spearman rho): text ${g.text.spearman.toFixed(2)}, voice ${g.speech.spearman.toFixed(2)}, combined ${g.fusion.spearman.toFixed(2)}</p></div>`;
       }).join('')}</div></div>` : ''}</div>`);

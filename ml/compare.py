@@ -83,13 +83,22 @@ def features(inc, text_embedders, speech_embedders, compare_fn, cache_dir=config
     return F, pd.DataFrame(prof)
 
 
-def run(data_dir, text_embedders, speech_embedders, compare_fn=None, results_dir=config.RESULTS, cache_dir=config.EMB_DIR, binary=False):
+def run(data_dir, text_embedders, speech_embedders, compare_fn=None, results_dir=config.RESULTS, cache_dir=config.EMB_DIR, binary=False,
+        asr=None):
     df = build_table(str(data_dir))
     inc = df[df.included].reset_index(drop=True)
     F, prof = features(inc, text_embedders, speech_embedders, compare_fn, cache_dir)
     Xt = next(X for m, X in F.values() if m == "text")         # primary pair = first entry of each dict
     Xs = next(X for n, (m, X) in F.items() if m == "speech" and "SVM" not in n)
     texts = inc.text.to_numpy()
+    if asr is not None:   # what people said in the interview, read by the primary text model (written answers are separate)
+        from .transcribe import cached_transcript
+        emb = next(iter(text_embedders.values()))
+        n = getattr(emb, "name", "text")
+        spoken = [cached_transcript(cache_dir, r.participant, r.audio_path, asr) or "(no speech)" for r in inc.itertuples()]
+        tx = lambda strs: np.stack([cached(cache_dir, "text", p, n + t, lambda t=t: emb(t)) for p, t in zip(inc.participant, strs)])
+        F["Primary text model on spoken transcript"] = ("speech->text", tx(spoken))
+        F["Primary text model on written + spoken"] = ("text+transcript", tx([f"{w} {s}" for w, s in zip(texts, spoken)]))
     collapse, k = (dass.COLLAPSE_2, 2) if binary else (dass.COLLAPSE_3, 3)
     out = {"n": int(len(inc)), "binary": binary, "subscales": {}}
     for sub in config.SUBSCALES:
@@ -100,6 +109,8 @@ def run(data_dir, text_embedders, speech_embedders, compare_fn=None, results_dir
             rows[n] = (mod, None if "SVM" in n else oof_proba(X, y, k))
         rows["Late fusion (primary)"] = ("text+speech", _late_fusion(Xt, Xs, y, k))
         rows["Early fusion (concatenate)"] = ("text+speech", oof_proba(np.hstack([Xt, Xs]), y, k))
+        if "Primary text model on spoken transcript" in F:   # voice only, as when someone just talks to the app
+            rows["Late fusion (spoken transcript + voice)"] = ("speech->text+speech", _late_fusion(F["Primary text model on spoken transcript"][1], Xs, y, k))
         if not prof.empty:                                 # interpretable stand-in for the CP1 LIWC baseline
             rows[f"Emotion profile ({prof.shape[1]} probabilities)"] = ("emotion", oof_proba(prof.to_numpy(), y, k))
         res = {"_class_counts": np.bincount(y, minlength=k).tolist()}
@@ -138,9 +149,11 @@ def main():
     a = ap.parse_args()
     from .embed import EmotionSpeech, EmotionText, EmpathFeatures, GloveAverage, SpeechEmbedder, TextEmbedder
     from .speech_baseline import compare_features
+    from .transcribe import Transcriber
     run(a.data, {**{k: TextEmbedder(v) for k, v in TEXT_MODELS.items()}, EMOTION_TEXT: EmotionText(),
                  "Empath categories (LIWC substitute)": EmpathFeatures(), "GloVe average": GloveAverage()},
-        {**{k: SpeechEmbedder(v) for k, v in SPEECH_MODELS.items()}, EMOTION_SPEECH: EmotionSpeech()}, compare_features, binary=a.binary)
+        {**{k: SpeechEmbedder(v) for k, v in SPEECH_MODELS.items()}, EMOTION_SPEECH: EmotionSpeech()}, compare_features, binary=a.binary,
+        asr=Transcriber())
 
 
 if __name__ == "__main__":

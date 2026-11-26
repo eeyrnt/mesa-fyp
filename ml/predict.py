@@ -15,12 +15,13 @@ class ModelMismatch(RuntimeError):
 
 
 class Predictor:
-    def __init__(self, models_dir=None, text_embed=None, speech_embed=None):
+    def __init__(self, models_dir=None, text_embed=None, speech_embed=None, asr=None):
         d = Path(models_dir or config.MODELS)                    # read at call time, so config can change
         self.heads = joblib.load(d / "mesa_heads.joblib")      # FileNotFoundError if not trained yet
         self.meta = json.loads((d / "meta.json").read_text())
         self._te = text_embed or TextEmbedder()                 # cheap: models load on first call
         self._se = speech_embed or SpeechEmbedder()
+        self._asr = asr                                         # optional Transcriber: spoken words also go to the text head
         for key, emb in (("text_model", self._te), ("speech_model", self._se)):
             trained, now = self.meta.get(key), getattr(emb, "name", None)
             if trained not in (None, "?") and now is not None and trained != now:
@@ -31,9 +32,13 @@ class Predictor:
         """Load both encoders now (a few seconds locally, up to a minute on a cold cloud CPU) so the first real
         prediction is fast. Safe to call repeatedly."""
         self._te("warm up")
-        load = getattr(self._se, "_load", None)
-        if load:
-            load()
+        for m in (self._se, self._asr):
+            load = getattr(m, "_load", None)
+            if load:
+                load()
+
+    def transcribe(self, audio_path) -> str:
+        return self._asr(audio_path) if self._asr and audio_path else ""
 
     def predict(self, text=None, audio_path=None) -> dict:
         if not text and not audio_path:

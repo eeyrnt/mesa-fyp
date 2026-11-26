@@ -4,7 +4,7 @@
 
 - **Who:** 5 to 8 university students (they do not need to have taken part in the main study).
 - **Where:** the live demo app, https://mesa-231562568592.us-central1.run.app. It runs the demonstration model trained on synthetic data. Never use the model trained on participant data.
-- **Time:** about 15 minutes per person.
+- **Time:** about 20 minutes per person.
 - **What is recorded:** only the questionnaire answers below, under a code (U01, U02, ...). No names, no audio, nothing typed into the app (the app does not store it).
 
 ## Facilitator checklist
@@ -17,7 +17,7 @@
 
 ## Information line (read aloud)
 
-"This is a test of the app's design, not of you. You will use a demonstration version with made-up answers, so please don't type anything about yourself. It takes about 15 minutes, you can stop at any time, and only your questionnaire answers are kept, under a code, without your name."
+"This is a test of the app's design, not of you. You will use a demonstration version with made-up answers, so please don't type anything about yourself. It takes about 20 minutes, you can stop at any time, and only your questionnaire answers are kept, under a code, without your name."
 
 ## Persona card (give to the participant)
 
@@ -26,6 +26,7 @@
 > - Feelings over the past two weeks: "Busy with assignments and a bit tired, but managing."
 > - Biggest source of stress: "My final-year project deadline next month."
 > - A recent difficult situation: "I missed a group meeting and felt guilty, so I messaged them to apologise."
+> - DASS-21: answer as you imagine Aina would (mostly 0 and 1, a few 2s on stress).
 
 ## Tasks (read one at a time)
 
@@ -35,7 +36,10 @@
 | T2 | "Find where the app suggests places to get support." | Yes / No | |
 | T3 | "Make the text larger and turn on read-aloud." | Yes / No | |
 | T4 | "Go to the counsellor view and analyse Aina's first answer." | Yes / No | |
-| T5 | "In the counsellor result, find how much the text and the voice each counted." | Yes / No | |
+| T5 | "In the counsellor result, find how much the words and the voice tone each counted." | Yes / No | |
+| T6 | "Go back to the student view, finish a check-in as Aina, then take the DASS-21 (answer as you think Aina would) and compare it with what MESA picked up." | Yes / No | |
+| T7 | "Start the breathing exercise, then stop it partway." | Yes / No | |
+| T8 | "Before the summary, change Aina's last answer." | Yes / No | |
 
 ## Questionnaire
 

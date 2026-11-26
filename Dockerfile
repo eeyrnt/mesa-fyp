@@ -14,7 +14,8 @@ RUN pip install --no-cache-dir --user --index-url https://download.pytorch.org/w
 # Bake the frozen encoders into the image so the first prediction does not wait on a download.
 RUN python -c "from transformers import AutoModel, AutoTokenizer, Wav2Vec2FeatureExtractor, Wav2Vec2Model; \
 AutoTokenizer.from_pretrained('distilbert-base-uncased'); AutoModel.from_pretrained('distilbert-base-uncased'); \
-Wav2Vec2FeatureExtractor.from_pretrained('facebook/wav2vec2-base'); Wav2Vec2Model.from_pretrained('facebook/wav2vec2-base')"
+Wav2Vec2FeatureExtractor.from_pretrained('facebook/wav2vec2-base'); Wav2Vec2Model.from_pretrained('facebook/wav2vec2-base'); \
+from transformers import pipeline; pipeline('automatic-speech-recognition', model='openai/whisper-small.en')"
 
 COPY --chown=user . .
 CMD uvicorn api.main:app --host 0.0.0.0 --port ${PORT:-8080}

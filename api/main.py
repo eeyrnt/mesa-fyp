@@ -49,7 +49,8 @@ def get_predictor():
     if _predictor is None:
         from ml.predict import ModelMismatch, Predictor
         try:
-            _predictor = Predictor()
+            from ml.transcribe import Transcriber
+            _predictor = Predictor(asr=Transcriber())
         except FileNotFoundError:
             raise HTTPException(503, "Models not trained yet. Run: python -m ml.train")
         except ModelMismatch as e:
@@ -85,13 +86,15 @@ def predict(text: str | None = Form(None), audio: UploadFile | None = File(None)
             with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
                 f.write(data)
                 path = f.name
-        result = warm_predictor().predict(text=text, audio_path=path)
+        p = warm_predictor()
+        transcript = p.transcribe(path)   # what was said is read by the text model too, not only how it sounded
+        result = p.predict(text=" ".join(t for t in (text, transcript) if t) or None, audio_path=path)
     except ValueError as e:  # unreadable audio or no usable speech
         raise HTTPException(400, str(e))
     finally:
         if path and os.path.exists(path):
             os.remove(path)
-    return {"results": result, "disclaimer": DISCLAIMER}
+    return {"results": result, "transcript": transcript, "disclaimer": DISCLAIMER}
 
 
 def _read(path: Path):

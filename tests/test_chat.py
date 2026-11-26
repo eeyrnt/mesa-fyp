@@ -52,3 +52,16 @@ def test_chat_endpoint(monkeypatch):
         raise RuntimeError("quota")
     monkeypatch.setattr(chat, "_generate", down)
     assert c.post("/chat", json={"messages": [{"role": "user", "text": "hi"}]}).status_code == 502
+
+
+def test_crisis_pattern_same_in_app_and_catches_variants():
+    import re
+    from pathlib import Path
+    from api.chat import CRISIS
+    js = re.search(r"^const CRISIS = /(.*)/i;$", (Path(__file__).parent.parent / "api/static/app.js").read_text(), re.M).group(1)
+    assert js == CRISIS.pattern
+    for t in ["I keep thinking about ending my life", "I want to kill myself", "sometimes I feel better off dead",
+              "I have been cutting myself", "I don't want to be alive"]:
+        assert CRISIS.search(t), t
+    for t in ["this deadline is killing me", "I want to end this semester well", "I'm dead tired"]:
+        assert not CRISIS.search(t), t

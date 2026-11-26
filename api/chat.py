@@ -14,8 +14,8 @@ log = logging.getLogger("uvicorn.error")
 MODELS = os.environ.get("MESA_LLM_MODEL", "gemini-3-flash-preview,gemini-3-flash,gemini-flash-latest,gemini-2.5-flash").split(",")
 LOCATION = os.environ.get("GOOGLE_CLOUD_LOCATION", "global")   # newer Gemini models are served from "global"
 
-CRISIS = re.compile(r"suicid|kill (my ?self|me)|end (my life|it all)|self[- ]?harm|hurt(ing)? my ?self|want(ed)? to die"
-                    r"|(don'?t|do not) want to (live|be here)|no reason to live", re.I)
+CRISIS = re.compile(r"suicid|kill(ing)? my ?self|kill me|end(ing)? (my (own )?life|it all)|take my (own )?life|self[- ]?harm|(hurt|cut)(ting)? my ?self"   # same pattern as CRISIS in api/static/app.js (tests check)
+                    r"|want(ed)? to die|wanna die|(don'?t|do not) want to (live|be (here|alive))|no reason to live|better off dead|not worth living", re.I)
 CRISIS_REPLY = ("Thank you for telling me. Your safety matters most right now. Please reach out to someone today: "
                 "Befrienders Malaysia on 03-7627 2929 (24 hours), or 999 if you are in immediate danger. "
                 "You can keep talking with me too.")

@@ -37,6 +37,21 @@
 | H8 Minimalist design | The student summary uses plain words ("Within the usual range", "Signs worth talking about") with no scores or percentages, as designed. |
 | H10 Help | Support lines (Befrienders, MMHA, Sunway counselling, 999) are always shown, and every result states it is not a diagnosis. |
 
+## Fixes made after the evaluation
+
+| # | Fix | Status |
+|---|---|---|
+| 1 | The model loads in the background when the student or counsellor page opens (`POST /api/warm`), and after 8 s the chat says "Still working on it. The first check after a quiet spell can take up to a minute." | Fixed |
+| 2 | Acknowledgement rules use whole words, check loneliness words before workload, have a coping rule, and fall back to a neutral thank-you. | Fixed |
+| 3 | An acknowledgement is never repeated within a session. | Fixed |
+| 4 | Counsellor view shows "model leaning: high / medium / low" and "Model probabilities, not calibrated." | Fixed |
+| 5 | Each guided question shows "Question N of 3". | Fixed |
+| 6 | Percentages are rounded with the largest-remainder method, so they sum to 100. | Fixed |
+| 7 | Research view says "Fusion weight leans on". | Fixed |
+| 8 | Before the summary, the student can choose "Change my last answer". | Fixed |
+
+New since the evaluation (not yet evaluated): the DASS-21 inside the app with the model estimate next to it, stepped suggestions, three guided activities, spoken answers transcribed locally with Whisper so the text model reads them, and the crisis check applied to spoken words. The SUS sessions (T6 to T8) cover these.
+
 ## Not evaluated
 
 Error states (microphone permission denied, network loss), mobile layouts and screen-reader use were not tested in this walkthrough. They should be covered in the SUS sessions or listed as future work.

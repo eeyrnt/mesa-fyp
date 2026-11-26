@@ -92,6 +92,19 @@ def test_api(trained, monkeypatch):
     assert r.status_code == 200 and "disclaimer" in r.json() and "depression" in r.json()["results"]
 
 
+def test_api_reads_spoken_words(trained, monkeypatch):
+    """A voice-only answer is transcribed, so the text head scores it too."""
+    import api.main as m
+    d, _ = trained
+    monkeypatch.setattr(m, "_predictor", Predictor(d / "models", text_embed=fake_text, speech_embed=fake_speech,
+                                                   asr=lambda path: "I have been so stressed"))
+    monkeypatch.setattr(m, "_warmed", True)
+    wav = (d / "raw" / "STU001" / "audio.wav").read_bytes()
+    j = TestClient(m.app).post("/predict", files={"audio": ("a.wav", wav, "audio/wav")}).json()
+    assert j["transcript"] == "I have been so stressed"
+    assert j["results"]["stress"]["modality_weights"]["text"] > 0
+
+
 def test_api_without_models(monkeypatch, tmp_path):
     import api.main as m
     from ml import config
