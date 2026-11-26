@@ -83,7 +83,9 @@ def test_api(trained, monkeypatch):
     import api.main as m
     d, _ = trained
     monkeypatch.setattr(m, "_predictor", Predictor(d / "models", text_embed=fake_text, speech_embed=fake_speech))
+    monkeypatch.setattr(m, "_warmed", False)
     c = TestClient(m.app)
+    assert c.post("/api/warm").json() == {"ready": True} and m._warmed
     assert c.post("/predict").status_code == 400
     wav = d / "raw" / "STU001" / "audio.wav"
     r = c.post("/predict", data={"text": "I feel fine"}, files={"audio": ("a.wav", wav.read_bytes(), "audio/wav")})
@@ -156,3 +158,15 @@ def test_app_pages_and_results(trained, monkeypatch):
         assert c.get(page).status_code == 200
     r = c.get("/api/results").json()
     assert r["trained"] and r["results"]["n"] >= 10 and "subscales" in r["results"]
+
+
+def test_app_dass_scoring_matches_ml():
+    """The student view scores the DASS-21 in the browser; it must use the same items and cut-offs as ml/dass.py."""
+    import json
+    import re
+    from pathlib import Path
+    from ml import dass
+    js = Path("api/static/app.js").read_text()
+    grab = lambda name: json.loads(re.sub(r"(\w+):", r'"\1":', re.search(rf"const {name} = (\{{.*?\}});", js).group(1)))
+    assert {k: tuple(v) for k, v in grab("DASS_ITEMS").items()} == dass.ITEMS
+    assert {k: tuple(v) for k, v in grab("DASS_CUT").items()} == dass.CUTOFFS

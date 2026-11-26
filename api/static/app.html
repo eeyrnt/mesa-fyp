@@ -57,6 +57,26 @@
   .msg.alert{border-color:var(--warn);background:rgba(70,22,40,.94)}
   .msg.result{max-width:100%;width:min(100%,560px)}
   .msg .tone{margin:var(--s2) 0 0;font-size:.78rem;color:var(--faint)}
+  .small{font-size:.85em}
+  .msg.result>.body{flex:1;min-width:0}
+  .dass{max-width:100%;width:min(100%,640px)}
+  .dass .legend{list-style:none;padding:0;margin:0 0 var(--s3);display:grid;gap:4px;font-size:.85em;color:var(--dim)}
+  .dass fieldset{border:0;border-top:1px solid var(--line);margin:0;padding:var(--s3) 0}
+  .dass legend{padding:0;margin-bottom:var(--s2);float:left;width:100%}
+  .dass .opts{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--s2);clear:both}
+  .dass .opts label{position:relative;display:block}
+  .dass .opts input{position:absolute;opacity:0;width:1px;height:1px}
+  .dass .opts span[aria-hidden]{display:block;text-align:center;padding:.55rem 0;border:1px solid var(--line);border-radius:12px;cursor:pointer}
+  .dass .opts input:checked+span{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  .dass .opts input:focus-visible+span{outline:2px solid var(--accent-hi);outline-offset:2px}
+  .dres{padding:var(--s3) 0;border-top:1px solid var(--line)}.dres:first-of-type{border-top:0}
+  .dhead{display:flex;justify-content:space-between;align-items:center;gap:var(--s2);flex-wrap:wrap}
+  .steps{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:var(--s2) 0}
+  .steps span{height:8px;border-radius:4px;background:rgba(255,255,255,.1)}
+  .steps .on.normal{background:var(--ok)}.steps .on.mild{background:#ffd27a}.steps .on.moderate,.steps .on.severe,.steps .on.extremely_severe{background:var(--warn)}
+  .breathe{text-align:center}
+  .orb{width:140px;height:140px;margin:var(--s3) auto;border-radius:50%;background:radial-gradient(circle at 40% 35%,var(--accent-hi),var(--accent));transform:scale(.55)}
+  .breathe .cue{font-size:1.2em;font-weight:600;margin:0}
   .mini{display:grid;gap:var(--s2)}.mini>div{display:flex;justify-content:space-between;gap:var(--s3);align-items:center;flex-wrap:wrap}
   .typing{display:flex;gap:5px;padding:1rem 1.1rem}
   .typing span{width:7px;height:7px;border-radius:50%;background:var(--accent-hi);opacity:.4;animation:blink 1.2s infinite}
@@ -128,6 +148,7 @@
   <nav aria-label="Views"><a href="/student">Student</a><a href="/counsellor">Counsellor</a><a href="/research">Research</a></nav>
   <button id="a11y" aria-haspopup="dialog">Accessibility</button>
 </header>
+<div class="banner" id="local" hidden><b>Research model.</b> Trained on MESA participant data. For supervised demonstration on this computer only: do not publish or share results.</div>
 <div class="banner" id="demo" hidden><b>Demo model.</b> Trained on synthetic data to show the pipeline works. Results are not meaningful until it is retrained on real participant data.</div>
 <main id="app"><div class="card">Loading...</div></main>
 <script src="/static/recorder.js"></script>

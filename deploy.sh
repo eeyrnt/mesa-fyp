@@ -31,13 +31,22 @@ if [ "${1:-}" = "collect" ]; then
 fi
 
 REGION=${REGION:-us-central1}   # a free-tier region
-# Ethics: models trained on participant data must not leave the laptop. Only the synthetic demo model is published.
-grep -q '"data": *"[^"]*synthetic' models/meta.json \
-  || { echo "models/ is not the synthetic demo model. Real-participant models must not be published."; exit 1; }
+# Ethics: models and results from participant data must not leave the laptop. The app is always published from the
+# synthetic demo copies (models_demo/, results_demo/), never from models/ or results/, which may hold real-data output.
+# Make the demo copies with: python -m ml.synth && python -m ml.train --data data/synthetic && python -m ml.insights --data data/synthetic,
+# then copy models/ and results/ to models_demo/ and results_demo/.
+DEMO_MODELS=${DEMO_MODELS:-models_demo} DEMO_RESULTS=${DEMO_RESULTS:-results_demo}
+grep -q '"data": *"[^"]*synthetic' "$DEMO_MODELS/meta.json" \
+  || { echo "$DEMO_MODELS is not the synthetic demo model. Real-participant models must not be published."; exit 1; }
+n_model=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['n'])" "$DEMO_MODELS/meta.json")
+n_res=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['n'])" "$DEMO_RESULTS/results.json")
+[ "$n_model" = "$n_res" ] || { echo "$DEMO_RESULTS (n=$n_res) does not match $DEMO_MODELS (n=$n_model). Refusing to publish."; exit 1; }
 
-# models/ and results/ are gitignored, so stage a clean copy instead of letting gcloud read .gitignore.
+# Stage a clean copy instead of letting gcloud read .gitignore.
 mkdir -p "$STAGE/collect/static"
-cp -R Dockerfile requirements.txt api ml models results "$STAGE/"
+cp -R Dockerfile requirements.txt api ml "$STAGE/"
+cp -R "$DEMO_MODELS" "$STAGE/models" && cp -R "$DEMO_RESULTS" "$STAGE/results"
+rm -f "$STAGE/results/demographics.md"   # never part of the demo
 cp collect/static/{style.css,recorder.js,content.json,ribbon.svg} "$STAGE/collect/static/"
 
 # One instance max caps the cost; it scales to zero when idle (first visit after that takes ~30 s).

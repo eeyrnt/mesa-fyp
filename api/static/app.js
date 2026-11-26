@@ -7,6 +7,15 @@ const app = document.getElementById('app');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const node = html => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const pct = v => Math.round(v * 100) + '%';
+// Words, not a percentage: the probabilities come from a small, uncalibrated model (heuristic evaluation, problem 4).
+const lean = v => v >= .75 ? 'high' : v >= .5 ? 'medium' : 'low';
+// Whole percentages that add up to 100 (largest remainder), so the bars never total 101%.
+function pcts(probs) {
+  const e = Object.entries(probs), raw = e.map(([, v]) => v * 100), out = raw.map(Math.floor);
+  let left = 100 - out.reduce((a, b) => a + b, 0);
+  raw.map((v, i) => [v - out[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left-- > 0) out[i]++; });
+  return Object.fromEntries(e.map(([k], i) => [k, out[i]]));
+}
 const SCALES = ['depression', 'anxiety', 'stress'];
 const cap = s => s[0].toUpperCase() + s.slice(1);
 const BAND = {normal: 'Normal', mild: 'Mild', moderate_or_above: 'Moderate or above', moderate: 'Moderate', severe: 'Severe', extremely_severe: 'Extremely severe'};
@@ -152,7 +161,7 @@ function home() {
       <a href="/student"><div class="card"><p class="eyebrow">For students</p><h2>Check in with Mesa</h2>
         <p class="muted">Chat with Mesa by typing or sending voice messages, and get a gentle summary with places to find support.</p></div></a>
       <a href="/counsellor"><div class="card"><p class="eyebrow">For counsellors</p><h2>Screening tool</h2>
-        <p class="muted">Analyse a student's written and spoken answers. See estimated DASS-21 bands, confidence, and how text and voice each contributed.</p></div></a>
+        <p class="muted">Analyse a student's written and spoken answers. See estimated DASS-21 bands, how strongly the model leans, and how text and voice each contributed.</p></div></a>
       <a href="/research"><div class="card"><p class="eyebrow">For researchers</p><h2>Model results</h2>
         <p class="muted">Text only vs voice only vs combined: does using both make the model more accurate?</p></div></a>
     </div>
@@ -166,22 +175,43 @@ const GENTLE = {normal: 'Within the usual range', mild: 'Some signs', moderate: 
   severe: 'Signs worth talking about', extremely_severe: 'Signs worth talking about'};
 const NOUN = {depression: 'Low mood', anxiety: 'Anxiety', stress: 'Stress'};
 const CRISIS = /suicid|kill (my ?self|me)|end (my life|it all)|self[- ]?harm|hurt(ing)? my ?self|want(ed)? to die|(don'?t|do not) want to (live|be here)|no reason to live/i;
+// [pattern, reply, unless]: first rule that matches, is not vetoed by `unless`, and has not been used this check-in.
+// Social rule only fires on disconnection words; friends or walks mentioned as coping get the coping reply instead.
 const REFLECT = [
-  [/exam|assignment|deadline|quiz|study|studies|class|lecture|grade|gpa|cgpa|fyp|project|semester/i, 'Uni workload can pile up fast, especially when deadlines bunch together.'],
-  [/sleep|tired|exhaust|insomnia|awake|drained/i, 'Being tired makes everything feel heavier. Sleep matters more than people think.'],
-  [/family|parent|mum|mom|dad|sibling|brother|sister|home/i, 'Things at home can weigh on you in a way that is hard to switch off.'],
-  [/friend|lonely|alone|isolat|relationship|partner|break ?up/i, 'Feeling disconnected from people is hard. Thank you for saying it.'],
-  [/money|financ|rent|loan|ptptn|job|part[- ]time|internship/i, 'Money and work worries add a lot of pressure on top of studying.'],
-  [/happy|good|great|calm|relaxed|better|excited|grateful/i, 'It is good to hear some of it has been going well.'],
+  [/\b(lonely|alone|isolat\w*|left out|no ?one|nobody|fell out|argu\w*|fight\w*|fought|break ?up|broke up)\b/i, 'Feeling disconnected from people is hard. Thank you for saying it.'],
+  [/\b(exams?|assignments?|deadlines?|quiz\w*|stud(y|ies|ying)|class(es)?|lectures?|grades?|gpa|cgpa|fyp|projects?|semester|coursework|homework)\b/i, 'Uni workload can pile up fast, especially when deadlines bunch together.'],
+  [/\b(sleep\w*|tired|exhaust\w*|insomnia|awake|drained|fatigue\w*)\b/i, 'Being tired makes everything feel heavier. Sleep matters more than people think.'],
+  [/\b(family|parents?|mum|mom|dad|siblings?|brothers?|sisters?|home)\b/i, 'Things at home can weigh on you in a way that is hard to switch off.'],
+  [/\b(money|financ\w*|rent|loans?|ptptn|jobs?|part[- ]time|internships?|bills?)\b/i, 'Money and work worries add a lot of pressure on top of studying.'],
+  [/\b(friends?|walks?|walking|exercis\w*|gym|run(ning)?|music|pray\w*|journal\w*|talk(ed|ing)? to|hobb(y|ies))\b/i, 'It is good that you have things that help you get through it.'],
+  [/\b(happy|good|great|calm|relaxed|better|excited|grateful|fine)\b/i, 'It is good to hear some of it has been going well.', /\b(not|never|no longer|isn'?t|wasn'?t|haven'?t|don'?t|didn'?t|hardly)\b[^.!?]{0,20}\b(happy|good|great|calm|relaxed|better|excited|grateful|fine)\b/i],
 ];
+const reflect = (text, used) => REFLECT.find(([re, reply, unless]) => re.test(text) && !(unless && unless.test(text)) && !used.has(reply));
 const ACK = ['Thanks for sharing that.', 'I appreciate you telling me.', 'That makes sense.', 'Got it, thank you.'];
 const MOODS = [['😄', 'Great'], ['🙂', 'Okay'], ['😐', 'Meh'], ['😔', 'Low'], ['😣', 'Rough']];
 const MOOD_REPLY = {Great: 'Love that. Let us keep the good energy going.', Okay: 'Okay is a perfectly fine place to be.', Meh: 'Fair enough. Some days are just meh.',
   Low: 'Sorry it is a low day. We will take it slowly.', Rough: 'That sounds tough. I am glad you are checking in.'};
 const STEPS = ['Let us start with the big picture.', 'Thanks. Next one.', 'Last one, then I will put together your summary.'];
-const TIPS = {stress: 'Pick just one small task to finish today and let the rest wait until tomorrow.',
-  anxiety: 'Slow breathing can settle your body: breathe in for 4, out for 6, for about a minute.',
-  depression: 'Small things count: a short walk outside, some sunlight, or a message to a friend.'};
+// DASS-21 scoring, same as ml/dass.py (Lovibond & Lovibond, 1995): item sum x 2, then the published cut-offs.
+// tests/test_pipeline.py checks these stay in sync with ml/dass.py.
+const DASS_ITEMS = {depression: [3, 5, 10, 13, 16, 17, 21], anxiety: [2, 4, 7, 9, 15, 19, 20], stress: [1, 6, 8, 11, 12, 14, 18]};
+const DASS_CUT = {depression: [9, 13, 20, 27], anxiety: [7, 9, 14, 19], stress: [14, 18, 25, 33]};
+const DASS_BANDS = ['normal', 'mild', 'moderate', 'severe', 'extremely_severe'];
+const dassBand = (s, v) => { const i = DASS_CUT[s].findIndex(u => v <= u); return i < 0 ? 4 : i; };
+const TO3 = ['normal', 'mild', 'moderate_or_above', 'moderate_or_above', 'moderate_or_above'];
+const STUDY_URL = 'https://mesa-collect-231562568592.asia-southeast1.run.app/take';
+// Stepped care: what to suggest at each level (0 usual range, 1 some strain, 2 worth talking about).
+const LEVEL_MSG = [
+  'Your answers sit within the usual range. Keep doing what works for you: regular sleep, breaks between study blocks, and time with people you like.',
+  'There are some signs of strain. Small, regular habits help most, and a two-minute activity is a good place to start.',
+  'Your answers suggest things are hard at the moment. This is worth talking to someone about. Sunway students can see a counsellor for free, and you can reach out today.'];
+const RELAX = ['Sit comfortably and let your shoulders drop.', 'Close your eyes if that feels okay, or rest your gaze on one spot.',
+  'Breathe in through your nose, and let the breath out slowly.', 'Notice where your body touches the chair or the floor. Let it hold you.',
+  'If thoughts about study or plans come up, that is fine. Notice them, and come back to your breath.',
+  'Relax your jaw, your hands and your stomach.', 'Take one more slow breath. When you are ready, open your eyes.'];
+const GROUNDING = ['Look around and name <b>5 things you can see</b>.', 'Notice <b>4 things you can feel</b>, like your feet on the floor or the chair under you.',
+  'Listen for <b>3 things you can hear</b>.', 'Find <b>2 things you can smell</b>, or think of two smells you like.',
+  'Notice <b>1 thing you can taste</b>, or take a slow sip of water.'];
 
 const TONE_LABEL = {steady: 'steady and light', gentle: 'extra gentle', careful: 'calm and careful'};
 
@@ -189,7 +219,7 @@ const TONE_LABEL = {steady: 'steady and light', gentle: 'extra gentle', careful:
 // computed from everything the student has typed and said so far, sets the tone. Both end in the same summary.
 function student() {
   const texts = [], clips = [], convo = [];
-  let step = -1, recording = false, t0 = 0, timer = null, crisisShown = false, ack = 0, ai = false;
+  let step = -1, recording = false, t0 = 0, timer = null, crisisShown = false, ack = 0, ai = false, usedReplies = new Set(), ai3 = null, dass = null, didActivity = false;
   const el = node(`<div class="chat">
     <div class="chat-head"><span class="avatar" aria-hidden="true">M</span>
       <div><h1>Check in with Mesa</h1><p class="muted">Nothing you write or say is saved. Mesa is a research tool, not a diagnosis.</p></div></div>
@@ -286,7 +316,8 @@ function student() {
     } else if (clip) {
       await bot(clip.seconds < 8 ? 'Thanks, I got your voice message. If you can, a longer one helps me understand more.' : 'Thanks, I got your voice message.');
     } else {
-      const hit = REFLECT.find(([re]) => re.test(text));
+      const hit = reflect(text, usedReplies);
+      if (hit) usedReplies.add(hit[1]);
       await bot(hit ? hit[1] : ACK[ack++ % ACK.length]);
     }
     next();
@@ -294,21 +325,137 @@ function student() {
 
   async function finish() {
     await bot('Thank you for sharing all of that. Give me a moment while I look over it.');
-    const t = typing();
-    let j;
+    let t = typing(), j;
+    const slow = setTimeout(async () => {   // a cold server can take up to a minute; say so instead of a silent "..."
+      t.remove(); await bot('Still working on it. The first check after a quiet spell can take up to a minute.'); t = typing();
+    }, 8000);
     try { j = await predict(texts.join('\n\n'), clips.length ? await joinWav(clips) : null); }
-    catch (e) { t.remove(); await bot('Sorry, something went wrong on my side: ' + esc(e.message)); return chips([['Try again']], finish); }
-    t.remove();
-    const R = j.results, high = SCALES.some(s => R[s].band !== 'normal' && R[s].band !== 'mild');
-    await bot(high ? 'Some of what you shared suggests things may be hard for you at the moment. You do not have to deal with it alone, and talking to someone can really help.'
-      : 'Thanks for checking in. From what you shared, things look mostly within the usual range.');
-    await bot(`<p class="eyebrow" style="margin-bottom:var(--s2)">Your summary</p><div class="mini">${SCALES.map(s =>
-      `<div><span>${NOUN[s]}</span><span class="pill ${R[s].band}">${GENTLE[R[s].band]}</span></div>`).join('')}</div>`, 'result');
-    const tips = SCALES.filter(s => R[s].band !== 'normal').map(s => TIPS[s]);
-    await bot(tips.length ? 'A few small things that might help:<ul>' + tips.map(x => `<li>${esc(x)}</li>`).join('') + '</ul>'
-      : 'Keep doing what is working for you, and check in again whenever you like.');
-    await bot(`<b>${high ? 'Support you can reach today' : 'If you ever need support'}</b>${supportHtml()}`);
-    await bot('Remember: this summary comes from an AI research model and can be wrong. If you are worried about how you feel, please talk to a professional.');
+    catch (e) { clearTimeout(slow); t.remove(); await bot('Sorry, something went wrong on my side: ' + esc(e.message)); return chips([['Try again']], finish); }
+    clearTimeout(slow); t.remove();
+    ai3 = j.results;
+    const R = ai3, level = Math.max(...SCALES.map(s => TO3.indexOf(R[s].band)));
+    await bot(`<p class="eyebrow" style="margin-bottom:var(--s2)">What MESA picked up (experimental)</p><div class="mini">${SCALES.map(s =>
+      `<div><span>${NOUN[s]}</span><span class="pill ${R[s].band}">${GENTLE[R[s].band]}</span></div>`).join('')}</div>
+      <p class="muted small" style="margin:var(--s3) 0 0">An estimate from how you write and speak, made by a research model. It can be wrong.</p>`, 'result');
+    await stepped(level, false);
+  }
+
+  // ---------- after the check-in: stepped next steps, the DASS-21 next to the AI estimate, calming activities ----------
+  async function stepped(level, severe) {
+    if (level >= 2) await bot(`<b>${severe ? 'Please reach out soon.' : 'You do not have to deal with this alone.'}</b> ${LEVEL_MSG[2]}${supportHtml()}`, severe ? 'alert' : '');
+    else await bot(LEVEL_MSG[level]);
+    if (!dass) await bot('Want a more reliable check? The DASS-21 is a short, validated questionnaire (21 statements, about 3 minutes). I will show your answers next to what I picked up.');
+    afterMenu();
+  }
+
+  function afterMenu() {
+    const opts = [...(dass ? [] : [['Take the DASS-21']]), [didActivity ? 'Try another activity' : 'Try a calming activity'], ['I am done']];
+    chips(opts, async ([pick]) => {
+      me(esc(pick));
+      if (pick === 'Take the DASS-21') return dassForm();
+      if (pick.startsWith('Try')) return activityMenu();
+      wrapUp();
+    });
+  }
+
+  async function dassForm() {
+    await bot(esc(C.dass_intro));
+    const w = node(`<div class="msg bot result dass"><form class="body" aria-label="DASS-21 questionnaire">
+      <ul class="legend">${C.dass_scale.map(o => `<li><b>${o.v}</b> ${esc(o.label)}</li>`).join('')}</ul>
+      ${C.dass_items.map((q, i) => `<fieldset><legend>${i + 1}. ${esc(q)}</legend><div class="opts">${C.dass_scale.map(o =>
+        `<label><input type="radio" name="d${i + 1}" value="${o.v}" required><span aria-hidden="true">${o.v}</span><span class="sr">${esc(o.label)}</span></label>`).join('')}</div></fieldset>`).join('')}
+      <p class="muted small" aria-live="polite" data-left>0 of 21 answered</p>
+      <div class="actions"><button class="primary" type="submit">See my results</button></div></form></div>`), f = w.querySelector('form');
+    log.append(w); w.scrollIntoView({block: 'start', behavior: A.calm ? 'auto' : 'smooth'});
+    f.onchange = () => { f.querySelector('[data-left]').textContent = `${[...new FormData(f).keys()].length} of 21 answered`; };
+    f.onsubmit = e => {
+      e.preventDefault();
+      const fd = new FormData(f), r = {};
+      for (let i = 1; i <= 21; i++) r[i] = +fd.get('d' + i);
+      w.remove(); me('Answered all 21 statements');
+      dassResults(r);
+    };
+  }
+
+  async function dassResults(r) {
+    dass = Object.fromEntries(SCALES.map(s => [s, 2 * DASS_ITEMS[s].reduce((a, i) => a + r[i], 0)]));
+    const b = Object.fromEntries(SCALES.map(s => [s, dassBand(s, dass[s])]));
+    await bot(`<p class="eyebrow">Your DASS-21 results</p>${SCALES.map(s => {
+      const name = BAND[DASS_BANDS[b[s]]], mesa = ai3 && ai3[s].band;
+      return `<div class="dres"><div class="dhead"><b>${NOUN[s]}</b><span class="pill ${DASS_BANDS[b[s]]}">${name}</span></div>
+        <div class="steps" role="img" aria-label="${NOUN[s]}: ${name}, score ${dass[s]} of 42">${DASS_BANDS.map((x, i) => `<span class="${i === b[s] ? 'on ' + x : ''}"></span>`).join('')}</div>
+        <p class="muted small">Score ${dass[s]} of 42.${mesa ? ` MESA picked up: ${GENTLE[mesa].toLowerCase()} (${TO3[b[s]] === mesa ? 'matches' : 'differs'}).` : ''}</p></div>`;
+    }).join('')}<p class="muted small" style="margin:var(--s3) 0 0">The DASS-21 measures how you felt over the past week. It is a screening questionnaire, not a diagnosis. Where it and MESA differ, trust the questionnaire.</p>`, 'result');
+    const level = Math.max(...SCALES.map(s => Math.min(b[s], 2))), severe = SCALES.some(s => b[s] >= 3);
+    await stepped(level, severe);
+  }
+
+  async function activityMenu() {
+    await bot('Pick one. Each takes a minute or two, and you can stop any time.');
+    chips([['Breathing (1 minute)'], ['5-4-3-2-1 grounding'], ['Guided relaxation (2 minutes)']], async ([pick]) => {
+      me(esc(pick));
+      const finished = pick.startsWith('Breathing') ? await breathing() : pick.startsWith('5-4-3-2-1') ? await grounding() : await relax();
+      didActivity = true;
+      if (finished) await bot('Nice work. Even a couple of minutes like this, done regularly, can make stressful days easier.');
+      afterMenu();
+    });
+  }
+
+  // In for 4, out for 6, six times: slower out-breaths calm the body. With Reduce motion on, the circle stays still.
+  function breathing() {
+    return new Promise(done => {
+      const c = node(`<div class="msg bot result breathe"><div class="body"><div class="orb" aria-hidden="true"></div>
+        <p class="cue" aria-live="assertive">Get comfortable</p><p class="muted small" data-n></p>
+        <div class="actions" style="justify-content:center"><button type="button" class="quiet">Stop</button></div></div></div>`);
+      log.append(c); scroll();
+      const orb = c.querySelector('.orb'), cue = c.querySelector('.cue'), n = c.querySelector('[data-n]'), timers = [];
+      let stopped = false;
+      const phase = (text, secs, grow) => new Promise(res => {
+        cue.textContent = text; speak(text);
+        orb.style.transition = A.calm ? 'none' : `transform ${secs}s ease-in-out`; orb.style.transform = `scale(${grow ? 1 : .55})`;
+        let left = secs; n.textContent = left;
+        timers.push(setInterval(() => { left--; n.textContent = left > 0 ? left : ''; }, 1000), setTimeout(res, secs * 1000));
+      });
+      const end = (text, ok) => { stopped = true; timers.forEach(clearTimeout); cue.textContent = text; n.textContent = ''; c.querySelector('.actions').remove(); done(ok); };
+      c.querySelector('button').onclick = () => end('Stopped. That still counts.');
+      (async () => {
+        await new Promise(r => timers.push(setTimeout(r, 1500)));
+        for (let i = 0; i < 6 && !stopped; i++) { await phase('Breathe in', 4, true); if (!stopped) await phase('Breathe out', 6, false); }
+        if (!stopped) end('Done. Notice how you feel now.', true);
+      })();
+    });
+  }
+
+  async function grounding() {
+    await bot('This brings your attention back to the room when your mind is racing. Take your time with each step.');
+    for (const [i, step] of GROUNDING.entries()) { await bot(step); await new Promise(r => chips([[i < GROUNDING.length - 1 ? 'Next' : 'Done']], r)); }
+    return true;
+  }
+
+  function relax() {
+    return new Promise(done => {
+      const c = node(`<div class="msg bot result breathe"><div class="body"><p class="cue" aria-live="polite">${esc(RELAX[0])}</p>
+        <label class="r" style="justify-content:center"><input type="checkbox" data-voice> <span>Read it to me</span></label>
+        <div class="actions" style="justify-content:center"><button type="button" class="quiet">Stop</button></div></div></div>`);
+      log.append(c); scroll();
+      const cue = c.querySelector('.cue'), voice = c.querySelector('[data-voice]');
+      let i = 0;
+      const say = () => { if (voice.checked) speak(RELAX[i], true); else speak(RELAX[i]); };
+      voice.onchange = () => { if (voice.checked) say(); else hush(); };
+      say();
+      const iv = setInterval(() => {
+        if (++i >= RELAX.length) return end('Done. Take a moment before you carry on.', true);
+        cue.textContent = RELAX[i]; say();
+      }, 17000);
+      const end = (text, ok) => { clearInterval(iv); hush(); cue.textContent = text; c.querySelector('.actions').remove(); voice.closest('label').remove(); done(ok); };
+      c.querySelector('button').onclick = () => end('Stopped. That still counts.');
+    });
+  }
+
+  async function wrapUp() {
+    await bot(`<b>If you ever need support</b>${supportHtml()}`);
+    await bot('Remember: these results are screening estimates, not an assessment by a professional. If you are worried about how you feel, please talk to a counsellor or a doctor.');
+    await bot(`Want to help improve MESA? You can take part in the research study: a separate session of about 20 minutes, with its own information sheet and consent form. You will need an access code: email the researcher (contact details are in the information sheet). <a href="${STUDY_URL}" target="_blank" rel="noopener">Read about the study</a>`);
     chips([['Check in again']], student);
   }
 
@@ -362,16 +509,17 @@ function counsellorResult(entry) {
   show(node(`<div class="card" aria-live="polite"><p class="eyebrow">${esc(entry.ref || 'Unlabelled')} · ${esc(new Date(entry.at).toLocaleString('en-GB'))} · ${entry.used.text ? 'text' : ''}${entry.used.text && entry.used.voice ? ' + ' : ''}${entry.used.voice ? 'voice' : ''}</p>
     <h1>Screening result</h1>
     <div class="scales">${SCALES.map(s => {
-      const r = R[s];
-      return `<div class="scale"><h3>${cap(s)}</h3><p><span class="pill ${r.band}">${BAND[r.band]}</span> <span class="muted">confidence ${pct(r.confidence)}</span></p>
-        ${Object.entries(r.probabilities).map(([b, v]) => hbar(BAND[b], v, b === r.band ? '' : 'dim')).join('')}
+      const r = R[s], P = pcts(r.probabilities);
+      return `<div class="scale"><h3>${cap(s)}</h3><p><span class="pill ${r.band}">${BAND[r.band]}</span> <span class="muted">model leaning: ${lean(r.confidence)}</span></p>
+        ${Object.entries(r.probabilities).map(([b, v]) => hbar(BAND[b], v, b === r.band ? '' : 'dim', () => P[b] + '%')).join('')}
+        <p class="muted" style="margin:var(--s1) 0 0;font-size:.85em">Model probabilities, not calibrated.</p>
         <p class="muted" style="margin:var(--s3) 0 0">Weight given to each input</p>
         ${hbar('Text', r.modality_weights.text)}${hbar('Voice', r.modality_weights.speech, 'alt')}</div>`;
     }).join('')}</div>
     <p class="muted">${esc(entry.disclaimer)} Bands estimate DASS-21 severity from language and voice. Confirm with the DASS-21 itself and a clinical conversation.</p>
     <div class="info"><h2>Referral options</h2>${supportHtml()}</div>
     <div class="actions"><button class="primary" id="new">New assessment</button></div></div>`),
-    'Screening result. ' + SCALES.map(s => `${cap(s)}: ${BAND[R[s].band]}, confidence ${pct(R[s].confidence)}`).join('. ') + '.');
+    'Screening result. ' + SCALES.map(s => `${cap(s)}: ${BAND[R[s].band]}, model leaning ${lean(R[s].confidence)}`).join('. ') + '.');
   document.getElementById('new').onclick = counsellor;
 }
 
@@ -474,9 +622,11 @@ async function research() {
   document.querySelectorAll('header nav a').forEach(a => { if (a.getAttribute('href') === path) a.setAttribute('aria-current', 'page'); });
   [C, MODEL] = await Promise.all([fetch('/static/content.json').then(r => r.json()), fetch('/api/model').then(r => r.json())]);
   document.getElementById('demo').hidden = !MODEL.demo;
+  document.getElementById('local').hidden = MODEL.demo || !MODEL.trained;   // the real model only ever runs locally (deploy.sh)
   if ((path === '/student' || path === '/counsellor') && !MODEL.trained) {
     show(node(`<div class="card narrow"><h1>Model not trained yet</h1><p>Run <code>python -m ml.train --data data/raw</code>, then reload this page.</p></div>`));
     return;
   }
+  if (path === '/student' || path === '/counsellor') fetch('/api/warm', {method: 'POST'}).catch(() => {});   // load the model while the user types
   ({'/student': student, '/counsellor': counsellor, '/research': research}[path] || home)();
 })();

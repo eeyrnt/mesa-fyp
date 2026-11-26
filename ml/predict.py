@@ -27,6 +27,14 @@ class Predictor:
                 raise ModelMismatch(f"Models were trained with {trained} but ml/config.py now gives {now}. "
                                     "Retrain (python -m ml.train) or revert the config.")
 
+    def warm(self):
+        """Load both encoders now (a few seconds locally, up to a minute on a cold cloud CPU) so the first real
+        prediction is fast. Safe to call repeatedly."""
+        self._te("warm up")
+        load = getattr(self._se, "_load", None)
+        if load:
+            load()
+
     def predict(self, text=None, audio_path=None) -> dict:
         if not text and not audio_path:
             raise ValueError("Provide text, audio, or both")

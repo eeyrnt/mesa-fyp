@@ -6,6 +6,7 @@ or read the training outputs; nothing a user enters is stored on the server.
 import json
 import os
 import tempfile
+import threading
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
@@ -29,6 +30,18 @@ app.add_middleware(CORSMiddleware, allow_origin_regex=r"http://(localhost|127\.0
                    allow_methods=["*"], allow_headers=["*"])
 
 _predictor = None
+_warm_lock, _warmed = threading.Lock(), False
+
+
+def warm_predictor():
+    """Load the predictor and its encoders once. The lock stops /api/warm and /predict loading two copies at once."""
+    global _warmed
+    with _warm_lock:
+        p = get_predictor()
+        if not _warmed:
+            p.warm()
+            _warmed = True
+    return p
 
 
 def get_predictor():
@@ -42,6 +55,14 @@ def get_predictor():
         except ModelMismatch as e:
             raise HTTPException(503, str(e))
     return _predictor
+
+
+@app.post("/api/warm")
+def warm():
+    """Called when the student or counsellor view opens, so the model loads while the user reads and types.
+    On Cloud Run the CPU is only allocated during a request, which is why this is a request and not a startup thread."""
+    warm_predictor()
+    return {"ready": True}
 
 
 @app.get("/health")
@@ -64,7 +85,7 @@ def predict(text: str | None = Form(None), audio: UploadFile | None = File(None)
             with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
                 f.write(data)
                 path = f.name
-        result = get_predictor().predict(text=text, audio_path=path)
+        result = warm_predictor().predict(text=text, audio_path=path)
     except ValueError as e:  # unreadable audio or no usable speech
         raise HTTPException(400, str(e))
     finally:
