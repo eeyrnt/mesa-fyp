@@ -11,9 +11,11 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy.stats import spearmanr
+from scipy.stats import mannwhitneyu, spearmanr
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression, RidgeCV
+from sklearn.metrics import balanced_accuracy_score
+from sklearn.model_selection import StratifiedKFold, cross_val_predict
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
@@ -188,6 +190,31 @@ def regression(Xt, Xs, inc, folds_by_sub) -> dict:
     return out
 
 
+# ---------- online vs in-person sessions ----------
+def mode_check(inc, Xt, Xs, y_by_sub, pred_by_sub, seed=config.SEED) -> dict:
+    """Do scores differ by session type, does accuracy hold in each group, and can the embeddings tell the groups apart?
+    If speech embeddings identify the session type much better than text, they encode the mic and room, not just the person."""
+    m = inc["mode"].to_numpy()
+    out = {"n": {g: int((m == g).sum()) for g in sorted(set(m))}}
+    if min((m == "in_person").sum(), (m == "online").sum()) < 2:
+        out["note"] = "Fewer than 2 participants in one of the session types, nothing to compare."
+        return out
+    a, b = m == "in_person", m == "online"
+    out["scores"] = {}
+    for sub in config.SUBSCALES:
+        s = inc[f"{sub}_score"].to_numpy(float)
+        out["scores"][sub] = {"in_person_mean": float(s[a].mean()), "online_mean": float(s[b].mean()),
+                              "p_mannwhitney": float(mannwhitneyu(s[a], s[b]).pvalue)}
+    out["f1_by_mode"] = {sub: {g: {c: macro_f1(y[mask], p[mask]) for c, p in pred_by_sub[sub].items()}
+                               for g, mask in (("in_person", a), ("online", b))} for sub, y in y_by_sub.items()}
+    yy = b[a | b].astype(int)
+    cv = StratifiedKFold(int(min(5, a.sum(), b.sum())), shuffle=True, random_state=seed)
+    clf = make_pipeline(StandardScaler(), LogisticRegression(C=0.1, max_iter=2000))
+    out["tells_mode_apart"] = {name: float(balanced_accuracy_score(yy, cross_val_predict(clf, X[a | b], yy, cv=cv)))
+                               for name, X in (("text", Xt), ("speech", Xs))}
+    return out
+
+
 def _clean(o):
     if isinstance(o, dict):
         return {k: _clean(v) for k, v in o.items()}
@@ -206,7 +233,7 @@ def _markdown(res) -> str:
     L = [f"# MESA insights (n={res['n']}, exploratory)", "",
          "Descriptive only. With a small sample these are leads to discuss, not findings, and nothing here is a diagnosis.", "",
          "## 1. Which modality carries the signal", "",
-         "| Subscale | Text F1 | Speech F1 | Fusion F1 | Leans on | Text and speech agree | Either one correct |", "|---|---|---|---|---|---|---|"]
+         "| Subscale | Text F1 | Speech F1 | Fusion F1 | Fusion weight leans on | Text and speech agree | Either one correct |", "|---|---|---|---|---|---|---|"]
     for s, e in res["errors"].items():
         f = e["macro_f1"]
         L.append(f"| {s} | {_fmt(f['text'])} | {_fmt(f['speech'])} | {_fmt(f['fusion'])} | {e['leans_on']} | "
@@ -236,6 +263,23 @@ def _markdown(res) -> str:
         for m in ("text", "speech", "fusion"):
             L.append(f"| {s} | {m} | {_fmt(r[m]['spearman'])} | {_fmt(r[m]['mae'], 1)} | {_fmt(r['mae_predict_the_mean'], 1)} |")
     L += ["", "A model is only useful here if its MAE is clearly below the 'predict the mean' column."]
+    m = res["modes"]
+    L += ["", "## 6. Online vs in-person sessions", "",
+          "Session counts: " + ", ".join(f"{k} {v}" for k, v in m["n"].items()) + "."]
+    if "note" in m:
+        return "\n".join(L + ["", m["note"]])
+    L += ["", "| Subscale | In-person mean score | Online mean score | p (Mann-Whitney) | Fusion F1 in-person | Fusion F1 online |",
+          "|---|---|---|---|---|---|"]
+    for s, r in m["scores"].items():
+        f = m["f1_by_mode"][s]
+        L.append(f"| {s} | {r['in_person_mean']:.1f} | {r['online_mean']:.1f} | {_fmt(r['p_mannwhitney'], 3)} | "
+                 f"{_fmt(f['in_person']['fusion'])} | {_fmt(f['online']['fusion'])} |")
+    t, sp = m["tells_mode_apart"]["text"], m["tells_mode_apart"]["speech"]
+    L += ["", f"Can the embeddings tell which session type a participant had? Text {t:.0%}, speech {sp:.0%} "
+          "(balanced accuracy, 50% = chance).",
+          "Speech well above text (and above about 70%) means the voice embeddings also encode the microphone and room. "
+          "If scores also differ between the groups, the speech model may be partly predicting the session type, "
+          "so read speech results with that in mind."]
     return "\n".join(L)
 
 
@@ -249,7 +293,7 @@ def run(data_dir, text_embed, speech_embed, results_dir=config.RESULTS, cache_di
     feats = pd.DataFrame([acoustic_features(p) for p in inc.audio_path])
     k = 3
     res = {"n": int(len(inc)), "errors": {}, "words": {}, "regression": {}}
-    folds = {}
+    folds, ys, preds = {}, {}, {}
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         for sub in config.SUBSCALES:
@@ -258,8 +302,10 @@ def run(data_dir, text_embed, speech_embed, results_dir=config.RESULTS, cache_di
             res["errors"][sub] = error_analysis(y, probs, alphas, inc, feats)
             res["words"][sub] = top_words(inc, sub)
             folds[sub] = make_folds(y)
+            ys[sub], preds[sub] = y, {c: p.argmax(axis=1) for c, p in probs.items()}
         res["voice"] = voice_correlations(feats, inc, boot)
         res["regression"] = regression(Xt, Xs, inc, folds)
+        res["modes"] = mode_check(inc, Xt, Xs, ys, preds)
     res = _clean(res)
     out = Path(results_dir)
     out.mkdir(parents=True, exist_ok=True)

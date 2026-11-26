@@ -63,15 +63,19 @@ def _features(inc, text_embed, speech_embed, cache_dir):
 
 def _markdown(res):
     L = [f"# MESA results (n={res['n']}, {'3-class' if res['collapse3'] else '5-class'})", "",
-         "| Subscale | Condition | Macro F1 [95% CI] | Accuracy |", "|---|---|---|---|"]
+         "| Subscale | Condition | Macro F1 [95% CI] | Accuracy | W. precision | W. recall | Kappa | AUC |", "|---|---|---|---|---|---|---|---|"]
     for sub, r in res["subscales"].items():
         for c in ("text", "speech", "fusion"):
             m = r["metrics"][c]
-            L.append(f"| {sub} | {c} | {m['macro_f1']:.3f} [{r['ci95'][c][0]:.3f}, {r['ci95'][c][1]:.3f}] | {m['accuracy']:.3f} |")
-    L += ["", "Fusion vs single modality (paired bootstrap, one-sided p = share of resamples where fusion is not better):", ""]
+            L.append(f"| {sub} | {c} | {m['macro_f1']:.3f} [{r['ci95'][c][0]:.3f}, {r['ci95'][c][1]:.3f}] | {m['accuracy']:.3f} | "
+                     f"{m['precision_weighted']:.3f} | {m['recall_weighted']:.3f} | {m['kappa']:+.3f} | {m.get('auc_ovr', float('nan')):.3f} |")
+    m = sum(len(r["paired"]) for r in res["subscales"].values())
+    L += ["", f"Fusion vs single modality (paired bootstrap, one-sided p = share of resamples where fusion is not better; "
+              f"Bonferroni p = p x {m}, capped at 1):", ""]
     for sub, r in res["subscales"].items():
         for name, d in r["paired"].items():
-            L.append(f"- {sub} {name}: mean {d['mean']:+.3f}, CI [{d['ci95'][0]:+.3f}, {d['ci95'][1]:+.3f}], p={d['p_one_sided']:.3f}")
+            L.append(f"- {sub} {name}: mean {d['mean']:+.3f}, CI [{d['ci95'][0]:+.3f}, {d['ci95'][1]:+.3f}], "
+                     f"p={d['p_one_sided']:.3f}, Bonferroni p={min(1.0, d['p_one_sided'] * m):.3f}")
     return "\n".join(L)
 
 
@@ -95,7 +99,7 @@ def run(data_dir, text_embed, speech_embed, models_dir=config.MODELS, results_di
         ci, diffs = bootstrap(y, preds, boot)
         res["subscales"][sub] = {
             "class_counts": np.bincount(y, minlength=k).tolist(),
-            "metrics": {c: report(y, p) for c, p in preds.items()},
+            "metrics": {c: report(y, preds[c], probs[c]) for c in preds},
             "ci95": ci, "paired": diffs, "alpha_per_fold": alphas,
             "confusion_fusion": confusion_matrix(y, preds["fusion"], labels=list(range(k))).tolist(),
         }

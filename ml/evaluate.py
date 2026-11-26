@@ -1,6 +1,6 @@
 """Participant-level stratified CV and macro F1. One row = one participant, so no leakage."""
 import numpy as np
-from sklearn.metrics import accuracy_score, f1_score
+from sklearn.metrics import accuracy_score, cohen_kappa_score, f1_score, precision_score, recall_score, roc_auc_score
 from sklearn.model_selection import StratifiedKFold
 
 
@@ -16,5 +16,13 @@ def macro_f1(y_true, y_pred) -> float:
     return float(f1_score(y_true, y_pred, average="macro", zero_division=0))
 
 
-def report(y_true, y_pred) -> dict:
-    return {"macro_f1": macro_f1(y_true, y_pred), "accuracy": float(accuracy_score(y_true, y_pred))}
+def report(y_true, y_pred, proba=None) -> dict:
+    """CP1 section 3.10 metrics. AUC (one-vs-rest, macro) needs class probabilities."""
+    out = {"macro_f1": macro_f1(y_true, y_pred), "accuracy": float(accuracy_score(y_true, y_pred)),
+           "precision_weighted": float(precision_score(y_true, y_pred, average="weighted", zero_division=0)),
+           "recall_weighted": float(recall_score(y_true, y_pred, average="weighted", zero_division=0)),
+           "kappa": float(np.nan_to_num(cohen_kappa_score(y_true, y_pred)))}   # undefined (one label) = no agreement
+    if proba is not None and len(np.unique(y_true)) == np.asarray(proba).shape[1]:
+        P = np.asarray(proba) + 1e-12
+        out["auc_ovr"] = float(roc_auc_score(y_true, P / P.sum(1, keepdims=True), multi_class="ovr", average="macro"))
+    return out

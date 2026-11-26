@@ -33,6 +33,12 @@ def test_bh_adjustment():
 
 def test_insights_end_to_end(tmp_path):
     synth.make(str(tmp_path / "raw"), n=30, seed=3)
+    folders = sorted((tmp_path / "raw").iterdir())
+    folders[-1].rename(folders[-1].with_name("pilot"))
+    for f in folders[1:-1:2]:                     # odd ones become online codes (STU1xx): 15 in person, 14 online, 1 odd name
+        f.rename(f.with_name(f"STU1{f.name[4:]}"))
+    from ml.ingest import build_table
+    assert build_table(str(tmp_path / "raw"))["mode"].value_counts().to_dict() == {"online": 14, "in_person": 15, "unknown": 1}
     res = insights.run(tmp_path / "raw", fake_text, fake_speech, results_dir=tmp_path / "res", cache_dir=tmp_path / "emb", boot=60)
     assert (tmp_path / "res" / "insights.md").exists()
     json.loads((tmp_path / "res" / "insights.json").read_text())                 # valid JSON, NaN-free
@@ -41,7 +47,24 @@ def test_insights_end_to_end(tmp_path):
         assert 0 <= e["text_speech_agree"] <= 1 and e["either_modality_correct"] >= max(e["macro_f1"]["text"], 0) * 0
         assert e["fusion_off_by"]["0"] + e["fusion_off_by"]["1"] + e["fusion_off_by"]["2"] == 30
         assert set(res["regression"][sub]) == {"mae_predict_the_mean", "text", "speech", "fusion"}
+    m = res["modes"]
+    assert m["n"] == {"in_person": 15, "online": 14, "unknown": 1}
+    assert set(m["scores"]) == {"depression", "anxiety", "stress"} and set(m["f1_by_mode"]["stress"]) == {"in_person", "online"}
+    assert all(0 <= v <= 1 for v in m["tells_mode_apart"].values())
+    assert "## 6. Online vs in-person" in (tmp_path / "res" / "insights.md").read_text()
     top = {w["word"] for w in res["words"]["stress"]["elevated"]}
     assert top & {"overwhelmed", "tired", "worrying", "exams", "alone", "low"}      # planted signal is found
     f0 = [r for r in res["voice"] if r["feature"] == "f0_mean_hz"]
     assert min(r["rho"] for r in f0) < -0.5                                         # planted: higher severity, lower pitch
+
+
+def test_compare_runs_all_models(tmp_path):
+    from ml import compare
+    synth.make(str(tmp_path / "raw"), n=20, seed=4)
+    out = compare.run(tmp_path / "raw", {"t": fake_text}, {"s": fake_speech}, compare_fn=fake_speech,
+                      results_dir=tmp_path / "res", cache_dir=tmp_path / "emb")
+    rows = out["subscales"]["stress"]
+    assert set(rows) == {"Majority class", "TF-IDF + logistic", "t", "s", "ComParE_2016 + SVM", "Late fusion (primary)", "Early fusion (concatenate)"}
+    assert all(0 <= r["macro_f1"] <= 1 and -1 <= r["kappa"] <= 1 for r in rows.values())
+    assert rows["Majority class"]["kappa"] == 0 and "auc_ovr" not in rows["ComParE_2016 + SVM"]
+    assert (tmp_path / "res" / "comparison.md").exists()

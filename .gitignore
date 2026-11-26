@@ -12,3 +12,5 @@ models/*
 __pycache__/
 .pytest_cache/
 results/
+models_demo/
+results_demo/

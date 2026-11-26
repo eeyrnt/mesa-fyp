@@ -65,7 +65,7 @@ class TextEmbedder:
 
 
 class SpeechEmbedder:
-    """Wav2Vec2, one hidden layer mean-pooled over time, then averaged over segments."""
+    """Wav2Vec2 (or HuBERT), one hidden layer mean-pooled over time, then averaged over segments."""
 
     def __init__(self, model_name: str = config.SPEECH_MODEL, layer: int = config.SPEECH_LAYER,
                  diarise: bool = config.USE_DIARISATION):
@@ -75,10 +75,10 @@ class SpeechEmbedder:
 
     def _load(self):
         if self._m is None:
-            from transformers import Wav2Vec2FeatureExtractor, Wav2Vec2Model
+            from transformers import AutoModel, Wav2Vec2FeatureExtractor   # AutoModel: also loads HuBERT
             self.dev = _device()
             self.fe = Wav2Vec2FeatureExtractor.from_pretrained(self.model_name)
-            self._m = Wav2Vec2Model.from_pretrained(self.model_name).to(self.dev).eval()
+            self._m = AutoModel.from_pretrained(self.model_name).to(self.dev).eval()
 
     def __call__(self, path: str) -> np.ndarray:
         import torch

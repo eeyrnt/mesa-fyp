@@ -35,8 +35,16 @@ def _score_with_proration(raw: dict):
     return scores, ""
 
 
+def session_mode(folder: Path) -> str:
+    """From the code: STU001-STU099 are in person (MacBook mic), STU101 onward are online (MESA_CODE_START=100)."""
+    digits = folder.name.removeprefix("STU")
+    if not digits.isdigit():
+        return "unknown"
+    return "online" if int(digits) >= 100 else "in_person"
+
+
 def load_session(folder: Path) -> dict:
-    row = {"participant": folder.name, "included": True, "exclude_reason": ""}
+    row = {"participant": folder.name, "included": True, "exclude_reason": "", "mode": session_mode(folder)}
     try:
         scores, why = _score_with_proration(json.loads((folder / "dass.json").read_text()))
         prompts = json.loads((folder / "text.json").read_text())
