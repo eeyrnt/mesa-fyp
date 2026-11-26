@@ -107,3 +107,17 @@ def test_mcnemar_counts_discordant_people():
     m = mcnemar(y, preds)
     assert m["fusion_vs_text"]["only_fusion_right"] == 3 and m["fusion_vs_text"]["only_other_right"] == 0
     assert abs(m["fusion_vs_text"]["p_two_sided"] - 0.25) < 1e-9 and m["fusion_vs_speech"]["p_two_sided"] == 1.0
+
+
+def test_sus_scoring(tmp_path):
+    import importlib.util
+    import pytest
+    spec = importlib.util.spec_from_file_location("score_sus", "usability/score_sus.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    assert m.sus([5, 1] * 5) == 100 and m.sus([1, 5] * 5) == 0 and m.sus([3] * 10) == 50
+    assert m.sus([4, 2, 5, 1, 4, 2, 5, 1, 4, 2]) == 85.0 and m.adjective(85.0) == "Good" and m.adjective(90) == "Excellent"
+    with pytest.raises(ValueError):
+        m.sus([6] * 10)
+    s = m.summarise([85.0, 70.0, 77.5])
+    assert abs(s["mean"] - 77.5) < 1e-9 and s["ci95"][0] <= 77.5 <= s["ci95"][1]
