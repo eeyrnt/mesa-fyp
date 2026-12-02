@@ -306,10 +306,14 @@ def _markdown(res) -> str:
 def run(data_dir, text_embed, speech_embed, results_dir=config.RESULTS, cache_dir=config.EMB_DIR,
         collapse3=True, C=0.1, boot=500, emotion_text=None, emotion_speech=None, empath=None):
     df = build_table(str(data_dir))
-    inc = df[df.included].reset_index(drop=True)
-    if len(inc) < 10:
-        raise SystemExit(f"Only {len(inc)} usable participants. Need at least 10.")
-    Xt, Xs = _features(inc, text_embed, speech_embed, cache_dir)
+    everyone = df[df.included].reset_index(drop=True)
+    audio = everyone.has_audio.to_numpy(bool)
+    if audio.sum() < 10:
+        raise SystemExit(f"Only {int(audio.sum())} usable participants with audio. Need at least 10.")
+    Xt_all, Xs_all = _features(everyone, text_embed, speech_embed, cache_dir)
+    # Same model as ml.train (text heads also learn from text-only participants); the analysis below is on
+    # participants with both modalities.
+    inc, Xt, Xs = everyone[audio].reset_index(drop=True), Xt_all[audio], Xs_all[audio]
     feats = pd.DataFrame([acoustic_features(p) for p in inc.audio_path])
     k = 3
     res = {"n": int(len(inc)), "errors": {}, "words": {}, "regression": {}}
@@ -317,8 +321,9 @@ def run(data_dir, text_embed, speech_embed, results_dir=config.RESULTS, cache_di
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         for sub in config.SUBSCALES:
-            y = inc[f"{sub}_band"].map(dass.COLLAPSE_3).to_numpy()
-            probs, alphas = cross_validate(Xt, Xs, y, k, C)
+            y_all = everyone[f"{sub}_band"].map(dass.COLLAPSE_3).to_numpy()
+            probs, alphas = cross_validate(Xt_all, Xs_all, y_all, k, C, audio)
+            probs, y = {c: p[audio] for c, p in probs.items()}, y_all[audio]
             res["errors"][sub] = error_analysis(y, probs, alphas, inc, feats)
             res["words"][sub] = top_words(inc, sub)
             folds[sub] = make_folds(y)

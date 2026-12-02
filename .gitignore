@@ -14,3 +14,5 @@ __pycache__/
 results/
 models_demo/
 results_demo/
+demo_run/
+backups/

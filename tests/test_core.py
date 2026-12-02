@@ -32,7 +32,7 @@ def test_fusion_and_alpha():
 def test_folds_are_disjoint_and_cover():
     y = np.array([0] * 10 + [1] * 8 + [2] * 3)
     folds = evaluate.make_folds(y)
-    assert len(folds) == 3  # smallest class has 3 members
+    assert len(folds) == len(y) and all(len(te) == 1 for _, te in folds)  # leave one participant out
     all_test = np.concatenate([te for _, te in folds])
     assert sorted(all_test) == list(range(len(y)))
     for tr, te in folds:
@@ -75,9 +75,10 @@ def test_ingest_rejects_bad_files_without_crashing(tmp_path):
     assert df.loc["STU001", "included"]
     assert "ratings" in df.loc["STU002", "exclude_reason"]
     assert "item numbers" in df.loc["STU003", "exclude_reason"]
-    assert "cannot read audio" in df.loc["STU004", "exclude_reason"]
+    assert df.loc["STU004", "included"] and not df.loc["STU004", "has_audio"]   # text-only participant
+    assert "cannot read audio" in df.loc["STU004", "audio_issue"]
     assert "text.json" in df.loc["STU005", "exclude_reason"]
-    assert not df.loc[["STU002", "STU003", "STU004", "STU005"], "included"].any()
+    assert not df.loc[["STU002", "STU003", "STU005"], "included"].any()
 
 
 def test_text_baseline_single_class(tmp_path):
@@ -85,3 +86,25 @@ def test_text_baseline_single_class(tmp_path):
     from ml import baselines
     df = pd.DataFrame({"included": True, "text": ["calm day"] * 6, "stress_band": [0] * 6})
     assert baselines.text_baseline(df, "stress")["accuracy"] == 1.0
+
+
+def test_excluded_session_is_left_out(tmp_path, monkeypatch):
+    from ml import config, ingest, synth
+    synth.make(str(tmp_path), n=3, seed=1)
+    monkeypatch.setattr(config, "EXCLUDED", {"STU002": "duplicate"})
+    df = ingest.build_table(str(tmp_path)).set_index("participant")
+    assert not df.loc["STU002", "included"] and df.loc["STU002", "exclude_reason"] == "duplicate"
+    assert df.loc["STU001", "included"]
+
+
+def test_ordinal_head_probabilities():
+    from ml.heads import fit_clf, proba_full
+    rng = np.random.default_rng(0)
+    y = np.repeat([0, 1, 2], 10)
+    X = rng.normal(size=(30, 4)) + 3 * y[:, None]               # severity shifts every feature
+    P = proba_full(fit_clf(X, y), X, 3)
+    assert np.allclose(P.sum(1), 1) and (P >= 0).all()
+    sev = P @ np.arange(3)                                        # expected band rises with the true band
+    assert sev[y == 0].mean() < sev[y == 1].mean() < sev[y == 2].mean()
+    b = np.minimum(y, 1)                                          # 2 classes: same as a plain logistic head
+    assert np.allclose(proba_full(fit_clf(X, b), X, 2), proba_full(fit_clf(X, b, ordinal=False), X, 2))

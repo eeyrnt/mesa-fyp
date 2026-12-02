@@ -1,4 +1,4 @@
-"""Text baseline: TF-IDF + logistic regression, participant-level stratified CV."""
+"""Text baseline: TF-IDF + logistic regression, participant-level CV (leave one out)."""
 import numpy as np
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer

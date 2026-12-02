@@ -48,7 +48,7 @@
   .msg{position:relative;max-width:min(86%,560px);padding:.75rem 1.05rem;border-radius:22px;line-height:1.5;overflow-wrap:anywhere;animation:pop .22s ease-out}
   .msg.bot{align-self:flex-start;display:flex;gap:var(--s2);align-items:flex-start;background:rgba(38,22,78,.92);border:1px solid rgba(143,107,255,.38);border-bottom-left-radius:6px}
   .msg.bot .body{flex:1;min-width:0}.msg.bot .body>:last-child{margin-bottom:0}
-  .msg.bot button.say{width:2rem;height:2rem;margin:-.15rem -.4rem 0 0;border-color:transparent;background:none;box-shadow:none;opacity:.7}
+  .msg.bot button.say{width:2rem;height:2rem;margin:-.15rem -.4rem 0 0;border-color:transparent;background:none;box-shadow:none}
   .msg.bot button.say:hover{opacity:1}
   .msg.bot ul{margin:var(--s2) 0;padding-left:1.2rem}
   .msg.me{align-self:flex-end;color:#fff;background:linear-gradient(180deg,var(--accent-a),var(--accent-b));border-bottom-right-radius:6px}
@@ -56,7 +56,7 @@
   .msg .voice{display:inline-flex;gap:var(--s2);align-items:center;font-weight:500}.msg .voice svg{width:1rem;height:1rem}
   .msg.alert{border-color:var(--warn);background:rgba(70,22,40,.94)}
   .msg.result{max-width:100%;width:min(100%,560px)}
-  .msg .tone{margin:var(--s2) 0 0;font-size:.78rem;color:var(--faint)}
+  .msg .tone{margin:var(--s2) 0 0;font-size:.85rem;color:var(--faint)}
   .small{font-size:.85em}
   .msg.result>.body{flex:1;min-width:0}
   .dass{max-width:100%;width:min(100%,640px)}
@@ -92,7 +92,7 @@
   .composer button.say{width:48px;height:48px;margin:0}
   .composer button.say.on{color:#fff;border-color:var(--warn);background:#c2364a}
   .row-sub{display:flex;justify-content:space-between;align-items:center;gap:var(--s2);margin-top:var(--s1);padding:0 var(--s2)}
-  .row-sub .muted{font-size:.8rem}.row-sub button{padding:.3rem .7rem;font-size:.85rem}
+  .row-sub .muted{font-size:.85rem}.row-sub button{padding:.3rem .7rem;font-size:.85rem}
   @media (pointer:coarse){.row-sub .muted{visibility:hidden}}
   .recbar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);margin-bottom:var(--s3);padding:var(--s2) var(--s3);border-radius:var(--r-sm);
     background:rgba(194,54,74,.18);border:1px solid rgba(255,154,154,.45);font-weight:600}
@@ -108,13 +108,13 @@
   .grp:last-child .cols{background:rgba(255,255,255,.04);border-radius:10px 10px 0 0}
   .grp .chance{position:absolute;left:0;right:0;bottom:33%;border-top:1px dashed rgba(255,255,255,.35)}
   .col{position:relative;width:min(26%,34px);border-radius:6px 6px 0 0;min-height:2px}
-  .col span{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);padding-bottom:3px;font-size:.72rem;color:var(--dim);font-variant-numeric:tabular-nums}
+  .col span{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);padding-bottom:3px;font-size:.8rem;color:var(--dim);font-variant-numeric:tabular-nums}
   .grp p{text-align:center;font-size:.88rem;font-weight:600;margin:var(--s2) 0 0;max-width:none}
   .tablewrap{overflow-x:auto}
   table.cmp td,table.cmp th{vertical-align:top}
   table.cmp td.best{font-weight:700;color:#fff}
   table.cmp .pill{margin-bottom:4px}
-  @media (max-width:640px){.gchart{grid-template-columns:repeat(2,minmax(0,1fr))}.col span{font-size:.65rem}}
+  @media (max-width:640px){.gchart{grid-template-columns:repeat(2,minmax(0,1fr))}.col span{font-size:.75rem}}
 
   /* accessibility modes (set from the Accessibility panel) */
   html.a11y-large{font-size:clamp(20px,.4vw + 18px,23px)}
@@ -148,7 +148,7 @@
   <nav aria-label="Views"><a href="/student">Student</a><a href="/counsellor">Counsellor</a><a href="/research">Research</a></nav>
   <button id="a11y" aria-haspopup="dialog">Accessibility</button>
 </header>
-<div class="banner" id="local" hidden><b>Research model.</b> Trained on MESA participant data. For supervised demonstration on this computer only: do not publish or share results.</div>
+<div class="banner" id="local" hidden><b>Research model.</b> Trained on MESA participant data. A research screening aid, not a diagnosis.</div>
 <div class="banner" id="demo" hidden><b>Demo model.</b> Trained on synthetic data to show the pipeline works. Results are not meaningful until it is retrained on real participant data.</div>
 <main id="app"><div class="card">Loading...</div></main>
 <script src="/static/recorder.js"></script>

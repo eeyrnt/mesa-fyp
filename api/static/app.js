@@ -499,6 +499,7 @@ function student() {
 
   (async () => {
     await bot('Hi, I am Mesa 👋 I am here to help you check in with how you have been feeling.');
+    if (!document.documentElement.className.includes('a11y-')) await bot('Tip: for bigger text, high contrast, or having everything read aloud, open <b>Accessibility</b> at the top of the page.');
     await bot('It takes about three minutes. Type or send voice messages, whichever feels easier. Nothing is saved.');
     if (!MODEL.ai_chat) return mood();
     await bot('You can chat freely with AI Mesa, or do a quick guided check-in. In AI chat, what you type is sent to Google Gemini to write my replies. MESA does not keep it, but please leave out names and personal details.');
@@ -633,7 +634,7 @@ async function research() {
   document.querySelectorAll('header nav a').forEach(a => { if (a.getAttribute('href') === path) a.setAttribute('aria-current', 'page'); });
   [C, MODEL] = await Promise.all([fetch('/static/content.json').then(r => r.json()), fetch('/api/model').then(r => r.json())]);
   document.getElementById('demo').hidden = !MODEL.demo;
-  document.getElementById('local').hidden = MODEL.demo || !MODEL.trained;   // the real model only ever runs locally (deploy.sh)
+  document.getElementById('local').hidden = MODEL.demo || !MODEL.trained;
   if ((path === '/student' || path === '/counsellor') && !MODEL.trained) {
     show(node(`<div class="card narrow"><h1>Model not trained yet</h1><p>Run <code>python -m ml.train --data data/raw</code>, then reload this page.</p></div>`));
     return;

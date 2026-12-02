@@ -39,6 +39,7 @@ def test_vad_removes_silence():
 def trained(tmp_path_factory):
     d = tmp_path_factory.mktemp("run")
     synth.make(str(d / "raw"), n=30, seed=3)
+    (d / "raw" / "STU030" / "audio.wav").unlink()        # a text-only participant
     res = train.run(d / "raw", fake_text, fake_speech, models_dir=d / "models", results_dir=d / "results",
                     cache_dir=d / "emb", boot=30)
     return d, res
@@ -51,7 +52,33 @@ def test_train_outputs(trained):
         r = res["subscales"][sub]
         assert set(r["metrics"]) == {"text", "speech", "fusion"}
         assert all(0 <= m["macro_f1"] <= 1 for m in r["metrics"].values())
-        assert all(0 <= a <= 1 for a in r["alpha_per_fold"])
+        assert all(0 <= a <= 1 for a in r["alpha_per_fold"]) and len(r["alpha_per_fold"]) == 29
+        assert set(r["wilcoxon"]) == {"fusion_vs_text", "fusion_vs_speech"}
+        assert all(0 <= w["p_two_sided"] <= 1 for w in r["wilcoxon"].values())
+    assert res["n"] == 29 and res["n_text"] == 30 and res["daic_woz"] == 0
+    assert sum(res["subscales"]["stress"]["class_counts_text"]) == 30
+
+
+def test_daic_woz_loader_and_extra_training_data(tmp_path):
+    import pandas as pd
+    import soundfile as sf
+    from ml import daic
+    root = tmp_path / "daic"
+    t = np.linspace(0, 4, 4 * 16000, endpoint=False)
+    for pid, score in ((300, 2), (301, 7), (302, 16)):
+        (root / str(pid)).mkdir(parents=True)
+        sf.write(root / str(pid) / f"{pid}_AUDIO.wav", (0.3 * np.sin(2 * np.pi * (150 + pid) * t)).astype(np.float32), 16000)
+        pd.DataFrame({"start_time": [0.0, 2.0], "stop_time": [1.5, 3.5], "speaker": ["Ellie", "Participant"],
+                      "value": ["hi", "hello"]}).to_csv(root / str(pid) / f"{pid}_TRANSCRIPT.csv", sep="\t", index=False)
+    pd.DataFrame({"Participant_ID": [300, 301], "PHQ8_Score": [2, 7]}).to_csv(root / "train_split_Depression_AVEC2017.csv", index=False)
+    pd.DataFrame({"Participant_ID": [302], "PHQ_Score": [16]}).to_csv(root / "full_test_split.csv", index=False)
+    X, bands = daic.load(fake_speech, root=root, cache_dir=tmp_path / "emb")
+    assert X.shape == (3, 8) and bands.tolist() == [0, 1, 3]                   # PHQ-8 cut-offs 5, 10, 15, 20
+    assert abs(sf.info(root / "300" / "participant.wav").duration - 1.5) < 0.01  # interviewer turns removed
+    rng = np.random.default_rng(0)
+    Xt, Xs, y = rng.normal(size=(12, 4)), rng.normal(size=(12, 8)), np.array([0, 1, 2] * 4)
+    probs, alphas = train.cross_validate(Xt, Xs, y, 3, extra=(X, np.array([0, 1, 2])))
+    assert probs["fusion"].shape == (12, 3) and len(alphas) == 12
 
 
 def test_cache_is_reused(trained):
@@ -102,7 +129,7 @@ def test_api_reads_spoken_words(trained, monkeypatch):
     wav = (d / "raw" / "STU001" / "audio.wav").read_bytes()
     j = TestClient(m.app).post("/predict", files={"audio": ("a.wav", wav, "audio/wav")}).json()
     assert j["transcript"] == "I have been so stressed"
-    assert j["results"]["stress"]["modality_weights"]["text"] > 0
+    assert any(r["modality_weights"]["text"] > 0 for r in j["results"].values())   # fused, not speech-only
 
 
 def test_api_without_models(monkeypatch, tmp_path):

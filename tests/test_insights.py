@@ -89,9 +89,10 @@ def test_compare_runs_all_models(tmp_path):
     out = compare.run(tmp_path / "raw", {"t": fake_text, "et": et}, {"s": fake_speech, "es": es}, compare_fn=fake_speech,
                       results_dir=tmp_path / "res", cache_dir=tmp_path / "emb")
     rows = out["subscales"]["stress"]
-    rows.pop("_class_counts")
+    rows.pop("_class_counts"), rows.pop("_class_counts_text")
     assert set(rows) == {"Majority class", "TF-IDF + logistic", "t", "s", "ComParE_2016 + SVM", "Late fusion (primary)", "Early fusion (concatenate)",
-                         "et", "es", "Emotion profile (5 probabilities)"}
+                         "et", "es", "Emotion profile (5 probabilities)", "DistilBERT + PCA (10) head",
+                         "DistilBERT + multinomial head (CP1 plan)"}
     assert all(0 <= r["macro_f1"] <= 1 and -1 <= r["kappa"] <= 1 for r in rows.values())
     assert rows["Majority class"]["kappa"] == 0 and "auc_ovr" not in rows["ComParE_2016 + SVM"]
     assert (tmp_path / "res" / "comparison.md").exists()
@@ -123,3 +124,13 @@ def test_sus_scoring(tmp_path):
         m.sus([6] * 10)
     s = m.summarise([85.0, 70.0, 77.5])
     assert abs(s["mean"] - 77.5) < 1e-9 and s["ci95"][0] <= 77.5 <= s["ci95"][1]
+
+
+def test_learning_curve_sizes_and_outputs(tmp_path):
+    from ml import learning_curve
+    synth.make(str(tmp_path / "raw"), n=22, seed=5)
+    out = learning_curve.run(tmp_path / "raw", fake_text, fake_speech, results_dir=tmp_path / "res", cache_dir=tmp_path / "emb", draws=3)
+    c = out["curves"]["stress"]["text"]
+    assert [p["n"] for p in c] == [10, 15, 20, 22] and c[-1]["draws"] == 1 and c[0]["draws"] == 3
+    assert all(0 <= p["mean"] <= 1 and p["sd"] >= 0 for p in c)
+    assert all((tmp_path / "res" / f"learning_curve.{e}").exists() for e in ("md", "json", "png"))

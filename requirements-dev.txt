@@ -3,3 +3,4 @@ pytest==9.1.1
 httpx==0.28.1
 empath==0.89          # research comparison only (ml.compare, ml.insights): LIWC-style categories
 gensim==4.4.0         # research comparison only: averaged GloVe baseline
+matplotlib==3.11.2    # research only: learning curve figure (ml.learning_curve)

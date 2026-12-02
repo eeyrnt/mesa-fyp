@@ -8,7 +8,7 @@ Folder layout (all local, never committed):
 import json
 from pathlib import Path
 import pandas as pd
-from . import dass
+from . import config, dass
 from .audio_qc import check_wav
 
 MAX_MISSING_DASS = 3      # CP1 exclusion rule
@@ -44,7 +44,10 @@ def session_mode(folder: Path) -> str:
 
 
 def load_session(folder: Path) -> dict:
-    row = {"participant": folder.name, "included": True, "exclude_reason": "", "mode": session_mode(folder)}
+    row = {"participant": folder.name, "included": True, "exclude_reason": "", "has_audio": False, "audio_issue": "",
+           "mode": session_mode(folder)}
+    if folder.name in config.EXCLUDED:
+        return {**row, "included": False, "exclude_reason": config.EXCLUDED[folder.name]}
     try:
         scores, why = _score_with_proration(json.loads((folder / "dass.json").read_text()))
         prompts = json.loads((folder / "text.json").read_text())
@@ -55,15 +58,15 @@ def load_session(folder: Path) -> dict:
     answered = [t.strip() for t in prompts.values() if isinstance(t, str) and t.strip()]
     wav = folder / "audio.wav"
     qc = check_wav(str(wav)) if wav.exists() else {"ok": False, "reason": "audio missing"}
-    reasons = [r for r in (why,
-                           "fewer than 2 prompts" if len(answered) < MIN_PROMPTS else "",
-                           f"audio: {qc['reason']}" if not qc["ok"] else "") if r]
+    reasons = [r for r in (why, "fewer than 2 prompts" if len(answered) < MIN_PROMPTS else "") if r]
     if scores:
         for sub, v in scores.items():
             row[f"{sub}_score"] = v
             row[f"{sub}_band"] = dass.band_index(sub, v)
-    row.update(text=" ".join(answered), audio_path=str(wav),
-               included=not reasons, exclude_reason="; ".join(reasons))
+    # Unusable audio does not exclude: these participants agreed to text-only use, so they train and test the
+    # text model; speech and fusion use only participants with has_audio.
+    row.update(text=" ".join(answered), audio_path=str(wav), has_audio=bool(qc["ok"]),
+               audio_issue="" if qc["ok"] else qc["reason"], included=not reasons, exclude_reason="; ".join(reasons))
     return row
 
 

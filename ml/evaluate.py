@@ -1,15 +1,13 @@
-"""Participant-level stratified CV and macro F1. One row = one participant, so no leakage."""
+"""Leave-one-participant-out CV and the CP1 metrics. One row = one participant, so no leakage."""
 import numpy as np
 from sklearn.metrics import accuracy_score, cohen_kappa_score, f1_score, precision_score, recall_score, roc_auc_score
-from sklearn.model_selection import StratifiedKFold
 
 
-def make_folds(y, n_splits=5, seed=42):
-    """Falls back to fewer folds if the smallest class has fewer members than n_splits."""
-    y = np.asarray(y)
-    smallest = np.bincount(y)[np.bincount(y) > 0].min()
-    k = max(2, min(n_splits, int(smallest)))
-    return list(StratifiedKFold(n_splits=k, shuffle=True, random_state=seed).split(np.zeros(len(y)), y))
+def make_folds(y):
+    """Leave-one-participant-out: each participant is tested by a model trained on all the others.
+    (Stratified 5-fold, the CP1 plan, is impossible when a class has fewer than 5 people.)"""
+    idx = np.arange(len(y))
+    return [(np.delete(idx, i), idx[i:i + 1]) for i in idx]
 
 
 def macro_f1(y_true, y_pred) -> float:

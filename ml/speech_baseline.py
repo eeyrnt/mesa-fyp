@@ -13,16 +13,28 @@ from .evaluate import make_folds, report
 from .ingest import build_table
 
 
-def compare_features(path: str) -> np.ndarray:
+def _functionals(path: str, feature_set: str) -> np.ndarray:
     import opensmile
-    smile = opensmile.Smile(feature_set=opensmile.FeatureSet.ComParE_2016,
-                            feature_level=opensmile.FeatureLevel.Functionals)
+    smile = opensmile.Smile(feature_set=getattr(opensmile.FeatureSet, feature_set), feature_level=opensmile.FeatureLevel.Functionals)
     return smile.process_signal(speech_prep.prepare(path), config.SR).to_numpy().ravel()
+
+
+def compare_features(path: str) -> np.ndarray:
+    return _functionals(path, "ComParE_2016")
+
+
+class EGeMAPS:
+    """eGeMAPS v02 (Eyben et al., 2016): 88 expert-chosen voice features (pitch, jitter, shimmer, loudness, pauses),
+    built for small affective and clinical speech datasets. Usable anywhere a speech embedder is."""
+    name = "eGeMAPSv02"
+
+    def __call__(self, path: str) -> np.ndarray:
+        return _functionals(path, "eGeMAPSv02").astype(np.float32)
 
 
 def run(data_dir, collapse3=True, cache_dir=config.EMB_DIR):
     df = build_table(str(data_dir))
-    inc = df[df.included].reset_index(drop=True)
+    inc = df[df.included & df.has_audio].reset_index(drop=True)
     X = np.stack([cached(cache_dir, "opensmile", r.participant, file_key(r.audio_path, "ComParE_2016"), lambda r=r: compare_features(r.audio_path))
                   for r in inc.itertuples()])
     out = {}

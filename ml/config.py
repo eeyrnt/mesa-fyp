@@ -1,11 +1,15 @@
 """Central settings. Change models and paths here."""
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_RAW = ROOT / "data" / "raw"
 EMB_DIR = ROOT / "data" / "embeddings"
 MODELS = ROOT / "models"
+DAIC_DIR = Path(os.environ.get("MESA_DAIC_DIR", Path.home() / "datasets" / "daic-woz"))   # optional, see ml/daic.py
 RESULTS = ROOT / "results"
+# Sessions kept on disk but left out of every analysis (code -> reason shown in the ingest table)
+EXCLUDED = {"STU122": "duplicate: same person as STU128, whose complete second session is kept"}
 
 TEXT_MODEL = "distilbert-base-uncased"
 SPEECH_MODEL = "facebook/wav2vec2-base"
