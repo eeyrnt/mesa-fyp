@@ -1,7 +1,8 @@
 """Score System Usability Scale responses (Brooke, 1996).
 
-Usage:  python usability/score_sus.py sus_responses.csv
-CSV columns: code,q1..q10 with answers 1-5. Odd items count (answer - 1), even items (5 - answer); the sum x 2.5 gives 0-100.
+Usage:  python usability/score_sus.py sus_responses.csv [more.csv ...]   (e.g. the online and the in-person file together)
+CSV columns: code,q1..q10 with answers 1-5, optional e1..e4 (counsellor questions). Codes starting S are students, C counsellors;
+each group is summarised separately. Odd items count (answer - 1), even items (5 - answer); the sum x 2.5 gives 0-100.
 """
 import csv
 import sys
@@ -30,19 +31,30 @@ def summarise(scores, B=2000, seed=42):
             "ci95": [float(np.percentile(boot, 2.5)), float(np.percentile(boot, 97.5))], "adjective": adjective(s.mean())}
 
 
-def main(path):
-    with open(path, newline="") as f:
-        rows = list(csv.DictReader(f))
-    scores = {}
+GROUPS = {"S": "Students", "C": "Counsellors"}
+
+
+def main(*paths):
+    rows = []
+    for path in paths:
+        with open(path, newline="") as f:
+            rows += list(csv.DictReader(f))
+    by_group = {}
     for r in rows:
-        scores[r["code"]] = sus([r[f"q{i}"] for i in range(1, 11)])
-        print(f"{r['code']}: {scores[r['code']]:.1f} ({adjective(scores[r['code']])})")
-    s = summarise(list(scores.values()))
-    print(f"\nSUS mean {s['mean']:.1f} (SD {s['sd']:.1f}, 95% CI {s['ci95'][0]:.1f} to {s['ci95'][1]:.1f}), n={s['n']}: "
-          f"{s['adjective']}. Above 68 = above the published average (Sauro, 2011).")
+        r["sus"] = sus([r[f"q{i}"] for i in range(1, 11)])
+        by_group.setdefault(GROUPS.get(r["code"][:1].upper(), "Other"), []).append(r)
+        print(f"{r['code']}: {r['sus']:.1f} ({adjective(r['sus'])})")
+    for group, rs in by_group.items():
+        s = summarise([r["sus"] for r in rs])
+        print(f"\n{group}: SUS mean {s['mean']:.1f} (SD {s['sd']:.1f}, 95% CI {s['ci95'][0]:.1f} to {s['ci95'][1]:.1f}), n={s['n']}: "
+              f"{s['adjective']}. Above 68 = above the published average (Sauro, 2011).")
+        for e in ("e1", "e2", "e3", "e4"):
+            vals = [int(r[e]) for r in rs if (r.get(e) or "").strip()]
+            if vals:
+                print(f"  {e.upper()} mean {np.mean(vals):.1f} (n={len(vals)})")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) < 2:
         sys.exit(__doc__)
-    main(sys.argv[1])
+    main(*sys.argv[1:])

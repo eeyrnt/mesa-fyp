@@ -19,7 +19,8 @@ SIG = "data:image/png;base64,iVBORw0KGgo="
 
 
 def start(c, pin="1234", consent=True):
-    return c.post("/api/start", json={"pin": pin, "consent_collected": consent})
+    agreed = [True] * 6 if consent else [True] * 5 + [False]
+    return c.post("/api/start", json={"pin": pin, "consent": {"name": "Test Person", "agreed": agreed, "signature": SIG}})
 
 
 def full_dass(v=1):
@@ -88,19 +89,18 @@ def test_full_session_is_readable_by_analysis_code(env):
     row = df.iloc[0]
     assert row.participant == code and bool(row.included), row.exclude_reason
     assert row.stress_score == 28 and row.stress_band == 3 and row.depression_band == 4   # 28: severe (stress), extremely severe (depression)
-    st = c.get("/api/status").json()["participants"][0]
-    assert st["sections"] == ["dass", "demographics", "text"] and st["audio"] and st["checklist_done"]
+    st = json.loads((tmp / "raw" / code / "status.json").read_text())
+    assert sorted(st["sections"]) == ["dass", "demographics", "text"] and st["checklist_done"] and (tmp / "raw" / code / "audio.wav").exists()
 
 
 def test_local_only_endpoints(env):
     s, c, _ = env
     code = start(c).json()["code"]
     remote = TestClient(s.app, client=("10.0.0.5", 50000))
-    assert remote.get("/api/status").status_code == 403
-    assert remote.get("/interview").status_code == 403
+    assert remote.get("/session").status_code == 403 and c.get("/session").status_code == 200
     assert remote.post(f"/api/audio/{code}", content=b"x").status_code == 403
-    assert remote.get("/survey").status_code == 200
-    assert c.get("/interview").status_code == 200
+    assert remote.get("/take").status_code == 200
+    assert c.get("/survey").status_code == 404 and c.get("/interview").status_code == 404      # old two-device flow is gone
 
 
 def test_withdraw_deletes_and_code_is_not_reused(env):

@@ -1,3 +1,4 @@
+// The questionnaire shared by /session and /take: demographics, DASS-21, written prompts. session.js supplies the other screens.
 const KEY = 'mesa-survey';
 const S = {code: null, token: null, step: 'start', demo: {}, dass: {}, dassIdx: 0, text: {}, promptIdx: 0};
 let C = null;
@@ -65,31 +66,9 @@ document.addEventListener('click', e => { const b = e.target.closest('button.say
 const supportHtml = () => '<ul class="support">' + C.support.map(s => `<li><b>${esc(s.name)}</b>: ${esc(s.detail)}</li>`).join('') + '</ul>';
 
 function render() {
-  const H = window.MESA_HOOKS || {};   // set by session.js on the single-computer /session page
-  ({start: H.start || rStart, intro: H.intro, consent: H.consent, demographics: rDemo, dass: rDass, prompts: rPrompts, interview: H.interview,
-    done: H.done || rDone, gone: rGone}[S.step] || H.start || rStart)();
-}
-
-function rStart() {
-  const el = node(`<div class="welcome">${heroHtml()}<div class="card">
-    <p>This is the written part of the study. It takes about 15 minutes: a few background questions, 21 short statements, and three written prompts.</p>
-    <div class="info"><h2>${esc(C.info.title)}</h2>${infoHtml()}</div>
-    <p><label>PIN from the researcher<input id="pin" type="password" inputmode="numeric" autocomplete="off"></label></p>
-    <label class="r"><input id="consent" type="checkbox"> I have read the information sheet and signed the consent form, and the researcher has collected it.</label>
-    <label class="r"><input id="ack" type="checkbox"> ${esc(C.info.ack)}</label>
-    <div class="err" id="err"></div>
-    <button class="primary" id="go">Start</button></div></div>`);
-  show(el);
-  el.querySelector('#go').onclick = async () => {
-    const err = el.querySelector('#err'); err.textContent = '';
-    if (!el.querySelector('#consent').checked) { err.textContent = 'Please confirm the consent form first.'; return; }
-    if (!el.querySelector('#ack').checked) { err.textContent = 'Please confirm that you have read the information above.'; return; }
-    try {
-      const r = await api('/api/start', 'POST', {pin: el.querySelector('#pin').value, consent_collected: true});
-      Object.assign(S, {code: r.code, token: r.token, step: 'demographics'});
-      render();
-    } catch (e) { err.textContent = e.message; }
-  };
+  const H = window.MESA_HOOKS;   // set by session.js: /session (in person) or /take (remote)
+  ({start: H.start, intro: H.intro, consent: H.consent, demographics: rDemo, dass: rDass, prompts: rPrompts, interview: H.interview,
+    done: H.done, gone: rGone}[S.step] || H.start)();
 }
 
 function rDemo() {
@@ -196,14 +175,6 @@ function rPrompts() {
   };
 }
 
-function rDone() {
-  const code = S.code;
-  show(node(`<div class="card"><h1>Thank you</h1><p>You have finished the written part. Please tell the researcher your code:</p>
-    <div class="code">${esc(code)}</div>
-    <p class="muted">If anything in this questionnaire brought up difficult feelings, support is available:</p>${supportHtml()}</div>`));
-  S.dass = {}; S.text = {}; S.demo = {}; clearDraft();
-}
-
 function rGone() {
   show(node(`<div class="card"><h1>Your answers have been deleted</h1><p>Nothing you entered has been kept. Thank you for considering the study.</p>
     <p class="muted">If you would like to talk to someone, support is available:</p>${supportHtml()}</div>`));
@@ -227,7 +198,7 @@ document.getElementById('btn-withdraw').onclick = () => {
     <div class="row"><button class="danger" id="yes">Yes, delete my answers</button><button id="no">No, go back</button></div><div class="err" id="err"></div>`);
   m.el.querySelector('#no').onclick = m.close;
   m.el.querySelector('#yes').onclick = async () => {
-    try { await api(`/api/participant/${S.code}`, 'DELETE'); if (window.MESA_HOOKS) MESA_HOOKS.cancel(); m.close(); S.step = 'gone'; render(); }
+    try { await api(`/api/participant/${S.code}`, 'DELETE'); MESA_HOOKS.cancel(); m.close(); S.step = 'gone'; render(); }
     catch (e) { m.el.querySelector('#err').textContent = e.message; }
   };
 };

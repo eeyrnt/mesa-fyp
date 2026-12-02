@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Publish to Google Cloud Run (built by Cloud Build). One-time setup: gcloud auth login, gcloud config set project <id>
 #   ./deploy.sh            proof-of-concept app (api/), service "mesa", us-central1
+#   ./deploy.sh survey     usability survey site (/survey), service "mesa-survey", Singapore, bucket folder "usability"
 #   ./deploy.sh collect    online data collection (/take), service "mesa-collect", Singapore, data in a private bucket
 #                          first time: MESA_PIN=<access code> ./deploy.sh collect   (later deploys keep the code)
 set -euo pipefail
@@ -9,6 +10,42 @@ PROJECT=$(gcloud config get-value project 2>/dev/null)
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 echo "__pycache__/" > "$STAGE/.gcloudignore"
+
+if [ "${1:-}" = "survey" ]; then
+  # Usability survey site (/survey), its own service "mesa-survey". It can only see the "usability" folder of the bucket,
+  # never participant data. First time: MESA_PIN=<access code> MESA_RESULTS_PIN=<results code> ./deploy.sh survey
+  # (later deploys keep both; pass either one again to change it)
+  REGION=${REGION:-asia-southeast1}
+  BUCKET=${BUCKET:-$PROJECT-data}
+  mkdir -p "$STAGE/collect/static" "$STAGE/usability"
+  cp -R survey "$STAGE/"
+  cp collect/static/style.css collect/static/ribbon.svg "$STAGE/collect/static/"
+  cp usability/__init__.py usability/score_sus.py "$STAGE/usability/"
+  grep -E "^(numpy|fastapi|uvicorn)==" requirements.txt > "$STAGE/requirements.txt"   # same pinned versions as the rest
+  cat > "$STAGE/Dockerfile" <<'DOCKER'
+FROM python:3.12-slim
+ENV PYTHONUNBUFFERED=1
+WORKDIR /app
+COPY requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt
+COPY . .
+CMD uvicorn survey.server:app --host 0.0.0.0 --port ${PORT:-8080}
+DOCKER
+  ENV="MESA_SURVEY_DIR=/data"
+  [ -n "${MESA_PIN:-}" ] && ENV="$ENV,MESA_PIN=$MESA_PIN"
+  [ -n "${MESA_RESULTS_PIN:-}" ] && ENV="$ENV,MESA_RESULTS_PIN=$MESA_RESULTS_PIN"
+  if [ -z "${MESA_PIN:-}${MESA_RESULTS_PIN:-}" ] && ! gcloud run services describe mesa-survey --region "$REGION" >/dev/null 2>&1; then
+    echo "First deploy: set both codes, e.g.  MESA_PIN=482913 MESA_RESULTS_PIN=917305 ./deploy.sh survey"; exit 1
+  fi
+  # One instance: response codes are numbered by a single process.
+  gcloud run deploy mesa-survey --source "$STAGE" --region "$REGION" --memory 512Mi --cpu 1 \
+    --max-instances 1 --allow-unauthenticated --quiet --execution-environment gen2 \
+    --clear-volumes --clear-volume-mounts \
+    --add-volume "name=data,type=cloud-storage,bucket=$BUCKET,mount-options=only-dir=usability" --add-volume-mount "volume=data,mount-path=/data" \
+    --update-env-vars "$ENV"
+  echo "Survey links: <service URL>/survey/student and /survey/counsellor; your page: /survey"
+  exit 0
+fi
 
 if [ "${1:-}" = "collect" ]; then
   REGION=${REGION:-asia-southeast1}

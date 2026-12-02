@@ -1,23 +1,27 @@
-# MESA usability test (SUS): session kit
+# MESA usability test (SUS): student sessions
 
 **Before running any session: confirm with Dr. Teoh that ethics covers this (or submit a small amendment).**
 
-- **Who:** 5 to 8 university students (they do not need to have taken part in the main study).
-- **Where:** the live demo app, https://mesa-231562568592.us-central1.run.app. It runs the demonstration model trained on synthetic data. Never use the model trained on participant data.
-- **Time:** about 20 minutes per person.
-- **What is recorded:** only the questionnaire answers below, under a code (U01, U02, ...). No names, no audio, nothing typed into the app (the app does not store it).
+
+**Web version:** the student survey is its own site, /survey/student. Online it runs on the Cloud Run service "mesa-survey" (`./deploy.sh survey`): people type the survey access code, answers go to the "usability" folder of the private bucket, and `./pull_data.sh` copies them to the "usability_online" folder in OneDrive. On your laptop: `MESA_SURVEY_DIR=<folder> uvicorn survey.server:app --port 8030`, then http://localhost:8030/survey/student (no code). /survey is the researcher page with both links, prep notes and live results. This file is the paper version of the same survey.
+
+- **Who:** about 5 university students (they do not need to have taken part in the main study).
+- **Where:** the student view of the live app, https://mesa-231562568592.us-central1.run.app/student
+- **Model:** run the sessions on the demonstration model. Before the first session, deploy it with `PUB_MODELS=models_demo PUB_RESULTS=results_demo ./deploy.sh` (the page shows a "Demo model" banner); redeploy the real model with `./deploy.sh` after the last session.
+- **Time:** about 15 minutes per person.
+- **What is recorded:** only the questionnaire answers below, under a code (S01, S02, ...). No names, no audio, nothing typed into the app (the app does not store it).
 
 ## Facilitator checklist
 
 1. About 2 minutes before the session, open the student view and run one guided check-in yourself. The first summary after the server has been idle takes up to a minute; doing it first means the participant does not wait.
-2. Give the participant the information line and get verbal agreement.
+2. Read the information line and get verbal agreement.
 3. Give them the persona card. **They type the persona's answers, not their own feelings.** This keeps the test about the interface and avoids a real person receiving an unvalidated screening result.
 4. Read each task aloud. Do not help unless they are stuck for more than 2 minutes (note it if you do).
 5. After the tasks, hand over the questionnaire.
 
 ## Information line (read aloud)
 
-"This is a test of the app's design, not of you. You will use a demonstration version with made-up answers, so please don't type anything about yourself. It takes about 20 minutes, you can stop at any time, and only your questionnaire answers are kept, under a code, without your name."
+"This is a test of the app's design, not of you. You will use a demonstration version with made-up answers, so please don't type anything about yourself. It takes about 15 minutes, you can stop at any time, and only your questionnaire answers are kept, under a code, without your name."
 
 ## Persona card (give to the participant)
 
@@ -33,17 +37,15 @@
 | # | Task | Done without help? | Notes |
 |---|---|---|---|
 | T1 | "From the home page, start a guided check-in as a student and answer as Aina." | Yes / No | |
-| T2 | "Find where the app suggests places to get support." | Yes / No | |
-| T3 | "Make the text larger and turn on read-aloud." | Yes / No | |
-| T4 | "Go to the counsellor view and analyse Aina's first answer." | Yes / No | |
-| T5 | "In the counsellor result, find how much the words and the voice tone each counted." | Yes / No | |
-| T6 | "Go back to the student view, finish a check-in as Aina, then take the DASS-21 (answer as you think Aina would) and compare it with what MESA picked up." | Yes / No | |
-| T7 | "Start the breathing exercise, then stop it partway." | Yes / No | |
-| T8 | "Before the summary, change Aina's last answer." | Yes / No | |
+| T2 | "Before the summary, change Aina's last answer." | Yes / No | |
+| T3 | "Find where the app suggests places to get support." | Yes / No | |
+| T4 | "Make the text larger and turn on read-aloud." | Yes / No | |
+| T5 | "Take the DASS-21 (answer as you think Aina would) and compare it with what MESA picked up." | Yes / No | |
+| T6 | "Start the breathing exercise, then stop it partway." | Yes / No | |
 
 ## Questionnaire
 
-**Code:** U____ &nbsp;&nbsp; **Year of study:** ____ &nbsp;&nbsp; **Used a mental health app before?** Yes / No
+**Code:** S____ &nbsp;&nbsp; **Year of study:** ____ &nbsp;&nbsp; **Used a mental health app before?** Yes / No
 
 Rate each statement: 1 = Strongly disagree, 5 = Strongly agree.
 
@@ -68,17 +70,4 @@ Items 1 to 10 are the System Usability Scale (Brooke, 1996), used unchanged.
 
 ## After the sessions
 
-Type each person's answers into a CSV (keep it with the study data in OneDrive, not in git):
-
-```
-code,q1,q2,q3,q4,q5,q6,q7,q8,q9,q10
-U01,4,2,5,1,4,2,5,1,4,2
-```
-
-Then run:
-
-```
-python usability/score_sus.py "<path to>/sus_responses.csv"
-```
-
-It prints each person's SUS score (0 to 100), the mean with a 95% bootstrap interval, and the adjective rating (Bangor et al., 2009). A score above 68 is above the average across published studies (Sauro, 2011).
+Add each person's answers to the shared CSV described in `sus_counsellor_kit.md` ("After the sessions"), with codes S01, S02, ... The scorer reports students and counsellors separately.

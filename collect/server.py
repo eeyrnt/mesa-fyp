@@ -161,17 +161,14 @@ class ConsentIn(BaseModel):
 
 class StartIn(BaseModel):
     pin: str
-    consent_collected: bool = False
-    consent: Optional[ConsentIn] = None
+    consent: ConsentIn
 
 
 class StartLocalIn(BaseModel):
     consent_collected: bool
 
 
-def _check_consent(c: Optional[ConsentIn]):
-    if c is None:
-        return
+def _check_consent(c: ConsentIn):
     if not (0 < len(c.name.strip()) <= 120) or c.agreed != [True] * N_DECLARATIONS:
         raise HTTPException(400, "Every consent statement must be agreed and your name typed")
     if not c.signature:
@@ -195,18 +192,21 @@ def _create_participant(consent: Optional[ConsentIn] = None):
     return {"code": code, "token": token}
 
 
-@app.post("/api/start")
-def start(body: StartIn):
+def _check_pin(given):
     now = time.time()
     _pin_fails[:] = [t for t in _pin_fails if now - t < 60]
     if len(_pin_fails) >= 10:
         raise HTTPException(429, "Too many wrong PIN attempts. Wait a minute.")
     pin = os.environ.get("MESA_PIN", "")
-    if not pin or not secrets.compare_digest(body.pin, pin):
+    if not pin or not secrets.compare_digest(str(given or ""), pin):
         _pin_fails.append(now)
         raise HTTPException(403, "Wrong PIN")
-    if not body.consent_collected and body.consent is None:
-        raise HTTPException(400, "Signed consent must be collected first")
+
+
+@app.post("/api/start")
+def start(body: StartIn):
+    """Remote /take session: access code plus e-consent."""
+    _check_pin(body.pin)
     _check_consent(body.consent)
     return _create_participant(body.consent)
 
@@ -332,26 +332,9 @@ async def checklist(code: str, request: Request):
     return {"ok": True}
 
 
-@app.get("/api/status")
-def status(request: Request):
-    require_local(request)
-    rows = []
-    for p in sorted(data_dir().iterdir()):
-        if p.is_dir() and CODE_RE.match(p.name):
-            st = _read_json(p / "status.json", {})
-            rows.append({"code": p.name, "sections": st.get("sections", []), "audio": (p / "audio.wav").exists(),
-                         "audio_qc": st.get("audio_qc"), "checklist_done": st.get("checklist_done", False)})
-    return {"participants": rows, "data_dir": str(data_dir())}
-
-
 @app.get("/")
 def root():
     return RedirectResponse("/take")
-
-
-@app.get("/survey")
-def survey():
-    return FileResponse(HERE / "static" / "survey.html")
 
 
 @app.get("/session")
@@ -364,12 +347,6 @@ def session(request: Request):
 def take():
     """Remote, self-guided session on the participant's own device: e-consent, questionnaire, recorded interview."""
     return FileResponse(HERE / "static" / "session.html")
-
-
-@app.get("/interview")
-def interview(request: Request):
-    require_local(request)
-    return FileResponse(HERE / "static" / "interview.html")
 
 
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")

@@ -16,3 +16,4 @@ models_demo/
 results_demo/
 demo_run/
 backups/
+.DS_Store

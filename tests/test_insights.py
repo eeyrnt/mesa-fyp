@@ -124,6 +124,14 @@ def test_sus_scoring(tmp_path):
         m.sus([6] * 10)
     s = m.summarise([85.0, 70.0, 77.5])
     assert abs(s["mean"] - 77.5) < 1e-9 and s["ci95"][0] <= 77.5 <= s["ci95"][1]
+    csv = tmp_path / "sus.csv"
+    csv.write_text("code,q1,q2,q3,q4,q5,q6,q7,q8,q9,q10,e1,e2,e3,e4\nS01," + "5,1," * 5 + ",,,\nC01," + "3," * 10 + "4,2,5,3\n")
+    import contextlib, io
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        m.main(str(csv))
+    text = out.getvalue()
+    assert "Students: SUS mean 100.0" in text and "Counsellors: SUS mean 50.0" in text and "E3 mean 5.0 (n=1)" in text
 
 
 def test_learning_curve_sizes_and_outputs(tmp_path):

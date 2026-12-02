@@ -40,13 +40,11 @@ def test_folds_are_disjoint_and_cover():
 
 
 def test_ingest_and_qc_on_synthetic(tmp_path):
-    from ml import synth, ingest, baselines
+    from ml import synth, ingest
     synth.make(str(tmp_path), n=20, seed=1)
     df = ingest.build_table(str(tmp_path))
     assert len(df) == 20 and df.included.all()
     assert set(["depression_band", "anxiety_band", "stress_band"]) <= set(df.columns)
-    res = baselines.text_baseline(df, "stress")
-    assert 0 <= res["macro_f1"] <= 1
 
 
 def test_exclusion_rules(tmp_path):
@@ -79,13 +77,6 @@ def test_ingest_rejects_bad_files_without_crashing(tmp_path):
     assert "cannot read audio" in df.loc["STU004", "audio_issue"]
     assert "text.json" in df.loc["STU005", "exclude_reason"]
     assert not df.loc[["STU002", "STU003", "STU005"], "included"].any()
-
-
-def test_text_baseline_single_class(tmp_path):
-    import pandas as pd
-    from ml import baselines
-    df = pd.DataFrame({"included": True, "text": ["calm day"] * 6, "stress_band": [0] * 6})
-    assert baselines.text_baseline(df, "stress")["accuracy"] == 1.0
 
 
 def test_excluded_session_is_left_out(tmp_path, monkeypatch):

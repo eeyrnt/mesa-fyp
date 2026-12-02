@@ -16,4 +16,5 @@ if [ -n "$new" ]; then   # Mac notification for each run that brings in new part
   osascript -e "display notification \"New respondent: $new\" with title \"MESA\" sound name \"Glass\"" || true
 fi
 gcloud storage rsync -r "gs://$BUCKET/consent" "$DEST/consent" 2>/dev/null || echo "(no consent records yet)"
-echo "Copied to $DEST. When collection ends, delete the cloud copy: gcloud storage rm -r gs://$BUCKET/raw gs://$BUCKET/consent"
+gcloud storage rsync -r "gs://$BUCKET/usability" "$DEST/usability_online" 2>/dev/null || echo "(no usability responses yet)"
+echo "Copied to $DEST. When collection ends, delete the cloud copy: gcloud storage rm -r gs://$BUCKET/raw gs://$BUCKET/consent gs://$BUCKET/usability"
