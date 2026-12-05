@@ -196,3 +196,28 @@ class GloveAverage:
             self._kv = gensim.downloader.load(self.name)
         words = [w for w in re.findall(r"[a-z']+", text.lower()) if w in self._kv]
         return np.mean([self._kv[w] for w in words], axis=0) if words else np.zeros(self._kv.vector_size, np.float32)
+
+
+class Average:
+    """Two encoders for one modality (the final model): returns [a | b], b without its emotion probabilities;
+    heads.Averaged trains a head on each part and averages them. Chosen over a single encoder by the
+    leave-one-participant-out comparison in ml.boost."""
+
+    def __init__(self, a, b):
+        self.parts, self.name = (a, b), f"{a.name}+{b.name}"
+
+    def _load(self):
+        for m in self.parts:
+            getattr(m, "_load", lambda: None)()
+
+    def __call__(self, x):
+        a, b = self.parts
+        return np.concatenate([a(x), b(x)[len(getattr(b, "labels", [])):]])
+
+
+def final_text():
+    return Average(TextEmbedder(), EmotionText())
+
+
+def final_speech():
+    return Average(SpeechEmbedder(), EmotionSpeech())

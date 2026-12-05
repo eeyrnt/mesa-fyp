@@ -57,7 +57,7 @@ def _local(request: Request) -> bool:
 
 
 def _access(request: Request, env: str = "MESA_PIN"):
-    """Researcher's laptop: open. Online: a code, with the same lockout as /take.
+    """Researcher's laptop: open. Online: a code, locked for a minute after 10 wrong tries.
     MESA_PIN is the participants' access code; MESA_RESULTS_PIN (only the researcher has it) opens the results."""
     if _local(request):
         return

@@ -5,7 +5,7 @@ from pathlib import Path
 import joblib
 
 from . import config, dass
-from .embed import SpeechEmbedder, TextEmbedder
+from .embed import final_speech, final_text
 from .fusion import fuse
 from .heads import proba_full
 
@@ -19,8 +19,8 @@ class Predictor:
         d = Path(models_dir or config.MODELS)                    # read at call time, so config can change
         self.heads = joblib.load(d / "mesa_heads.joblib")      # FileNotFoundError if not trained yet
         self.meta = json.loads((d / "meta.json").read_text())
-        self._te = text_embed or TextEmbedder()                 # cheap: models load on first call
-        self._se = speech_embed or SpeechEmbedder()
+        self._te = text_embed or final_text()                 # cheap: models load on first call
+        self._se = speech_embed or final_speech()
         self._asr = asr                                         # optional Transcriber: spoken words also go to the text head
         for key, emb in (("text_model", self._te), ("speech_model", self._se)):
             trained, now = self.meta.get(key), getattr(emb, "name", None)

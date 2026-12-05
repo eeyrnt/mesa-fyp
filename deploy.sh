@@ -2,8 +2,6 @@
 # Publish to Google Cloud Run (built by Cloud Build). One-time setup: gcloud auth login, gcloud config set project <id>
 #   ./deploy.sh            proof-of-concept app (api/), service "mesa", us-central1
 #   ./deploy.sh survey     usability survey site (/survey), service "mesa-survey", Singapore, bucket folder "usability"
-#   ./deploy.sh collect    online data collection (/take), service "mesa-collect", Singapore, data in a private bucket
-#                          first time: MESA_PIN=<access code> ./deploy.sh collect   (later deploys keep the code)
 set -euo pipefail
 cd "$(dirname "$0")"
 PROJECT=$(gcloud config get-value project 2>/dev/null)
@@ -44,26 +42,6 @@ DOCKER
     --add-volume "name=data,type=cloud-storage,bucket=$BUCKET,mount-options=only-dir=usability" --add-volume-mount "volume=data,mount-path=/data" \
     --update-env-vars "$ENV"
   echo "Survey links: <service URL>/survey/student and /survey/counsellor; your page: /survey"
-  exit 0
-fi
-
-if [ "${1:-}" = "collect" ]; then
-  REGION=${REGION:-asia-southeast1}
-  BUCKET=${BUCKET:-$PROJECT-data}
-  # Only code goes up: collect/ and ml/ (for the audio checks). Never data/, models/ or results/.
-  cp Dockerfile.collect "$STAGE/Dockerfile"
-  cp -R requirements.txt collect ml "$STAGE/"
-  ENV="MESA_DATA_DIR=/data/raw,MESA_CONSENT_DIR=/data/consent,MESA_CODE_START=100"
-  if [ -n "${MESA_PIN:-}" ]; then ENV="$ENV,MESA_PIN=$MESA_PIN"
-  elif ! gcloud run services describe mesa-collect --region "$REGION" >/dev/null 2>&1; then
-    echo "First deploy: set an access code, e.g.  MESA_PIN=482913 ./deploy.sh collect"; exit 1
-  fi
-  # One instance: participant codes are numbered by a single process. The bucket is mounted at /data.
-  gcloud run deploy mesa-collect --source "$STAGE" --region "$REGION" --memory 1Gi --cpu 1 \
-    --max-instances 1 --timeout 900 --allow-unauthenticated --quiet --execution-environment gen2 \
-    --clear-volumes --clear-volume-mounts \
-    --add-volume "name=data,type=cloud-storage,bucket=$BUCKET" --add-volume-mount "volume=data,mount-path=/data" \
-    --update-env-vars "$ENV"
   exit 0
 fi
 

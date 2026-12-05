@@ -199,7 +199,6 @@ const DASS_CUT = {depression: [9, 13, 20, 27], anxiety: [7, 9, 14, 19], stress: 
 const DASS_BANDS = ['normal', 'mild', 'moderate', 'severe', 'extremely_severe'];
 const dassBand = (s, v) => { const i = DASS_CUT[s].findIndex(u => v <= u); return i < 0 ? 4 : i; };
 const TO3 = ['normal', 'mild', 'moderate_or_above', 'moderate_or_above', 'moderate_or_above'];
-const STUDY_URL = 'https://mesa-collect-231562568592.asia-southeast1.run.app/take';
 // Stepped care: what to suggest at each level (0 usual range, 1 some strain, 2 worth talking about).
 const LEVEL_MSG = [
   'Your answers sit within the usual range. Keep doing what works for you: regular sleep, breaks between study blocks, and time with people you like.',
@@ -465,7 +464,6 @@ function student() {
   async function wrapUp() {
     await bot(`<b>If you ever need support</b>${supportHtml()}`);
     await bot('Remember: these results are screening estimates, not an assessment by a professional. If you are worried about how you feel, please talk to a counsellor or a doctor.');
-    await bot(`Want to help improve MESA? You can take part in the research study: a separate session of about 20 minutes, with its own information sheet and consent form. You will need an access code: email the researcher (contact details are in the information sheet). <a href="${STUDY_URL}" target="_blank" rel="noopener">Read about the study</a>`);
     chips([['Check in again']], student);
   }
 

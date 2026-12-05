@@ -8,18 +8,18 @@ Research prototype and counsellor-facing screening aid. Not a diagnosis tool.
     pytest                      # uses fake embedders, no downloads
 
 ## Collecting data (interview session)
-**Recommended: one-computer session (same screen, script and order for every participant).** The whole session runs on your MacBook:
+**One-computer, in-person session (same screen, script and order for every participant).** The whole session runs on your MacBook, nothing goes online:
 
     python -m collect.run --data-dir "~/Library/CloudStorage/OneDrive-<your Sunway folder>/MESA/data/raw"
 
 Open http://localhost:8000/session in Chrome. Flow: you set up the microphone and confirm the signed paper consent, hand the laptop over, the participant does demographics, DASS-21 and the three written prompts, then you read the opening script, press Start recording, and the questions Q1 to Q10 appear one per screen (right/left arrow keys or buttons move on), then you press Stop and save and read the closing script (so it is not recorded). The audio check runs straight away (repeat the interview if it fails), then you tick the checklist and click Start next participant. Question wording, order and timing are logged identically every time, and the microphone name is saved with each participant. The screen is kept awake while recording. Use the same microphone and room for every participant.
 
-Online, self-guided sessions use /take (e-consent, questionnaire, recorded interview) on the Cloud Run service "mesa-collect": `./deploy.sh collect`, then `./pull_data.sh` copies the data into OneDrive.
+Self-guided session on the same laptop: open http://localhost:8000/take instead (welcome and information sheet, e-consent, questionnaire, one recording per interview question). The participant types the access code printed when the server starts. Nothing goes online; answers save straight into the data folder.
 
 The data folder should be inside the OneDrive desktop app's folder (set it to "Always keep on this device"); the server warns if it is not.
 
 Notes
-- In-person sessions use paper consent; keep it separate from this folder, as in your ethics documents. Remote e-consent is saved to the "consent" folder next to the data folder, never inside it.
+- /session uses paper consent; keep it separate from this folder, as in your ethics documents. /take e-consent is saved to the "consent" folder next to the data folder, never inside it.
 - Withdrawal (the participant's button) deletes the folder. OneDrive keeps deleted files in its recycle bin, so empty it afterwards.
 - Echo cancellation, noise suppression and auto gain are switched off in the recorder on purpose, to keep the voice signal unaltered.
 - Recordings are saved at the microphone's native rate (usually 44.1 or 48 kHz), as 16-bit mono WAV.

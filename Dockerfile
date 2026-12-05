@@ -15,6 +15,9 @@ RUN pip install --no-cache-dir --user --index-url https://download.pytorch.org/w
 RUN python -c "from transformers import AutoModel, AutoTokenizer, Wav2Vec2FeatureExtractor, Wav2Vec2Model; \
 AutoTokenizer.from_pretrained('distilbert-base-uncased'); AutoModel.from_pretrained('distilbert-base-uncased'); \
 Wav2Vec2FeatureExtractor.from_pretrained('facebook/wav2vec2-base'); Wav2Vec2Model.from_pretrained('facebook/wav2vec2-base'); \
+from transformers import AutoFeatureExtractor, AutoModelForAudioClassification, AutoModelForSequenceClassification; \
+AutoTokenizer.from_pretrained('j-hartmann/emotion-english-distilroberta-base'); AutoModelForSequenceClassification.from_pretrained('j-hartmann/emotion-english-distilroberta-base'); \
+AutoFeatureExtractor.from_pretrained('superb/wav2vec2-base-superb-er'); AutoModelForAudioClassification.from_pretrained('superb/wav2vec2-base-superb-er'); \
 from transformers import pipeline; pipeline('automatic-speech-recognition', model='openai/whisper-small.en')"
 
 COPY --chown=user . .

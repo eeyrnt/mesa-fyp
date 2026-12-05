@@ -35,6 +35,27 @@ def test_vad_removes_silence():
     assert len(speech_prep.vad_trim(x, 16000)) < 20000
 
 
+def test_qc_ignores_loud_bumps(tmp_path):
+    import soundfile as sf
+    from ml.audio_qc import check_wav
+    x = 0.02 * np.sin(np.linspace(0, 40000, 48000 * 5)).astype(np.float32)   # quiet but continuous speech-level tone
+    x[::48000] = 0.99                                                        # a few loud knocks
+    sf.write(tmp_path / "a.wav", x, 48000, subtype="PCM_16")
+    assert check_wav(str(tmp_path / "a.wav"))["silence_frac"] < 0.2
+
+
+def test_encoder_average_head():
+    from ml.heads import fit_clf, proba_full
+    rng = np.random.default_rng(0)
+    y = np.array([0, 1, 2] * 10)
+    X = np.hstack([rng.normal(size=(30, 4)) + y[:, None], rng.normal(size=(30, 6))])
+    clf = fit_clf(X, y, split=4)
+    P = proba_full(clf, X, 3)
+    assert np.allclose(P.sum(1), 1) and (P.argmax(1) == y).mean() > 0.6
+    a, b = clf.heads_
+    assert np.allclose(P, (proba_full(a, X[:, :4], 3) + proba_full(b, X[:, 4:], 3)) / 2)
+
+
 @pytest.fixture(scope="module")
 def trained(tmp_path_factory):
     d = tmp_path_factory.mktemp("run")

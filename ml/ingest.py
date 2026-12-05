@@ -36,7 +36,7 @@ def _score_with_proration(raw: dict):
 
 
 def session_mode(folder: Path) -> str:
-    """From the code: STU001-STU099 are in person (MacBook mic), STU101 onward are online (MESA_CODE_START=100)."""
+    """From the code: STU001-STU099 are in person (MacBook mic), STU101 onward were collected online (/take on Cloud Run, now closed)."""
     digits = folder.name.removeprefix("STU")
     if not digits.isdigit():
         return "unknown"

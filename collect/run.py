@@ -29,8 +29,8 @@ def main():
     if "onedrive" not in str(d).lower():
         print("  WARNING     : this path does not look like a OneDrive folder, so files will NOT sync to OneDrive.")
     print(f"  Session app : http://localhost:{a.port}/session   (whole session on this computer)")
-    print(f"  Remote app  : http://localhost:{a.port}/take   (self-guided, e-consent)")
-    print(f"  Access code : {pin}   (participants type it on /take)")
+    print(f"  Self-guided : http://localhost:{a.port}/take   (participant on this laptop, e-consent)")
+    print(f"  Access code : {pin}   (the participant types it on /take)")
     print("  Local only  : not reachable from other devices\n")
     uvicorn.run("collect.server:app", host="127.0.0.1", port=a.port)
 

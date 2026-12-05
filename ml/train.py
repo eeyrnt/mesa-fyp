@@ -7,6 +7,9 @@ leave-one-out inside each training set, so no test participant influences it. Pa
 (text-only consent) train and test the text head only; speech, fusion and the paired tests use participants with
 audio. --daic adds DAIC-WOZ (ml/daic.py) to the depression speech head's training data; it is off by default because
 it gave no consistent gain on MESA (see ml.compare, row '+ DAIC-WOZ transfer').
+Encoders: each modality averages two frozen encoders (embed.final_text: DistilBERT + emotion DistilRoBERTa;
+embed.final_speech: Wav2Vec2 layer 6 + IEMOCAP Wav2Vec2), one head each (heads.Averaged). Chosen by the
+leave-one-participant-out comparison in ml.boost; --single-encoder gives the earlier DistilBERT + Wav2Vec2 model.
 """
 import argparse
 import datetime
@@ -26,29 +29,29 @@ from .heads import fit_clf, proba_full
 from .ingest import build_table
 
 
-def _loo(Xt, Xs, y, audio, pool, k, C, extra, pca=None):
+def _loo(Xt, Xs, y, audio, pool, k, C, extra, pca=None, splits=(None, None)):
     """Leave one out inside `pool`: the text head trains on everyone else in the pool, the speech head on everyone
     else with audio (plus `extra`). Rows outside the pool, and speech rows without audio, stay zero."""
     Pt, Ps = np.zeros((len(y), k)), np.zeros((len(y), k))
     for j in pool:
         rest = pool[pool != j]
-        Pt[j] = proba_full(fit_clf(Xt[rest], y[rest], C, pca=pca), Xt[[j]], k)[0]
+        Pt[j] = proba_full(fit_clf(Xt[rest], y[rest], C, pca=pca, split=splits[0]), Xt[[j]], k)[0]
         if audio[j]:
             ra = rest[audio[rest]]
-            Ps[j] = proba_full(fit_clf(Xs[ra], y[ra], C, extra), Xs[[j]], k)[0]
+            Ps[j] = proba_full(fit_clf(Xs[ra], y[ra], C, extra, split=splits[1]), Xs[[j]], k)[0]
     return Pt, Ps
 
 
-def cross_validate(Xt, Xs, y, k, C=0.1, audio=None, extra=None, pca=None):
+def cross_validate(Xt, Xs, y, k, C=0.1, audio=None, extra=None, pca=None, splits=(None, None)):
     """Out-of-fold probabilities for every participant (speech and fusion rows are zero where audio is False).
     pca = components for the text head (fitted inside each training fold)."""
     audio = np.ones(len(y), bool) if audio is None else np.asarray(audio, bool)
     everyone = np.arange(len(y))
-    Pt, Ps = _loo(Xt, Xs, y, audio, everyone, k, C, extra, pca)
+    Pt, Ps = _loo(Xt, Xs, y, audio, everyone, k, C, extra, pca, splits)
     Pf, alphas = np.zeros_like(Pt), []
     for j in everyone[audio]:
         pool = everyone[everyone != j]
-        it, is_ = _loo(Xt, Xs, y, audio, pool, k, C, extra, pca)
+        it, is_ = _loo(Xt, Xs, y, audio, pool, k, C, extra, pca, splits)
         m = pool[audio[pool]]
         a = tune_alpha(it[m], is_[m], y[m], macro_f1)
         Pf[j] = fuse(Pt[j], Ps[j], a)
@@ -112,10 +115,25 @@ def daic_extra(speech_embed, collapse, cache_dir=config.EMB_DIR):
     return None if d is None else (d[0], np.array([collapse[b] for b in d[1]]))
 
 
-def _features(inc, text_embed, speech_embed, cache_dir):
-    tname = getattr(text_embed, "name", "text")
-    Xt = np.stack([cached(cache_dir, "text", r.participant, tname + r.text, lambda r=r: text_embed(r.text)) for r in inc.itertuples()])
-    return Xt, speech_matrix(inc, speech_embed, cache_dir)
+def _text_matrix(inc, embed, cache_dir):
+    name = getattr(embed, "name", "text")
+    return np.stack([cached(cache_dir, "text", r.participant, name + r.text, lambda r=r: embed(r.text)) for r in inc.itertuples()])
+
+
+def _matrix(inc, embed, mod, cache_dir):
+    """Features and the encoder-A width (None for one encoder). An embed.Average is built from each part's own
+    cache, so the parts are not recomputed."""
+    one = _text_matrix if mod == "text" else speech_matrix
+    parts = getattr(embed, "parts", None)
+    if not parts:
+        return one(inc, embed, cache_dir), None
+    A, B = (one(inc, m, cache_dir) for m in parts)
+    return np.hstack([A, B[:, len(getattr(parts[1], "labels", [])):]]), A.shape[1]
+
+
+def _features(inc, text_embed, speech_embed, cache_dir, with_splits=False):
+    (Xt, st), (Xs, ss) = _matrix(inc, text_embed, "text", cache_dir), _matrix(inc, speech_embed, "speech", cache_dir)
+    return (Xt, Xs, (st, ss)) if with_splits else (Xt, Xs)
 
 
 def _markdown(res):
@@ -163,7 +181,7 @@ def run(data_dir, text_embed, speech_embed, models_dir=config.MODELS, results_di
     if audio.sum() < 10:
         raise SystemExit(f"Only {int(audio.sum())} usable participants with audio. Need at least 10 to cross-validate.\n"
                          + df.loc[~df.included | ~df.has_audio, ["participant", "exclude_reason", "audio_issue"]].to_string(index=False))
-    Xt, Xs = _features(inc, text_embed, speech_embed, cache_dir)
+    Xt, Xs, splits = _features(inc, text_embed, speech_embed, cache_dir, with_splits=True)
 
     k = 3 if collapse3 else 5
     collapse = dass.COLLAPSE_3 if collapse3 else list(range(5))
@@ -173,7 +191,7 @@ def run(data_dir, text_embed, speech_embed, models_dir=config.MODELS, results_di
     for sub in config.SUBSCALES:
         y = np.array([collapse[v] for v in inc[f"{sub}_band"]])
         ex = extra if sub == "depression" else None
-        probs, alphas = cross_validate(Xt, Xs, y, k, C, audio, ex, pca)
+        probs, alphas = cross_validate(Xt, Xs, y, k, C, audio, ex, pca, splits)
         ya, pa = y[audio], {c: p[audio] for c, p in probs.items()}       # paired comparison: participants with audio
         preds = {c: p.argmax(axis=1) for c, p in pa.items()}
         ci, diffs = bootstrap(ya, preds, boot)
@@ -186,7 +204,7 @@ def run(data_dir, text_embed, speech_embed, models_dir=config.MODELS, results_di
             "confusion_fusion": confusion_matrix(ya, preds["fusion"], labels=list(range(k))).tolist(),
         }
         alpha = tune_alpha(pa["text"], pa["speech"], ya, macro_f1)
-        heads[sub] = {"text": fit_clf(Xt, y, C, pca=pca), "speech": fit_clf(Xs[audio], ya, C, ex), "alpha": alpha, "k": k,
+        heads[sub] = {"text": fit_clf(Xt, y, C, pca=pca, split=splits[0]), "speech": fit_clf(Xs[audio], ya, C, ex, split=splits[1]), "alpha": alpha, "k": k,
                       "collapse3": collapse3}
 
     models_dir, results_dir = Path(models_dir), Path(results_dir)
@@ -194,7 +212,7 @@ def run(data_dir, text_embed, speech_embed, models_dir=config.MODELS, results_di
     results_dir.mkdir(parents=True, exist_ok=True)
     joblib.dump(heads, models_dir / "mesa_heads.joblib")
     meta = {"trained_at": datetime.datetime.now().isoformat(timespec="seconds"), "n": res["n"], "n_text": res["n_text"],
-            "daic_woz": res["daic_woz"], "collapse3": collapse3, "pca": pca, "head": "ordinal", "data": str(data_dir),
+            "daic_woz": res["daic_woz"], "collapse3": collapse3, "pca": pca, "head": "ordinal" if splits == (None, None) else "ordinal, encoder average", "data": str(data_dir),
             "text_model": getattr(text_embed, "name", "?"), "speech_model": getattr(speech_embed, "name", "?")}
     (models_dir / "meta.json").write_text(json.dumps(meta, indent=2))
     (results_dir / "results.json").write_text(json.dumps(res, indent=2))
@@ -212,15 +230,17 @@ def main():
     ap.add_argument("--pca", type=int, help="PCA components before the text head (e.g. 10); default none")
     ap.add_argument("--speech", choices=["wav2vec2", "egemaps"], default="wav2vec2", help="speech features")
     ap.add_argument("--daic", action="store_true", help="add DAIC-WOZ to the depression speech head (tried, not primary)")
+    ap.add_argument("--single-encoder", action="store_true", help="DistilBERT and Wav2Vec2 only (the pre-final model)")
     ap.add_argument("--out", help="write models/ and results/ under this folder instead (e.g. a live demo on synthetic data)")
     a = ap.parse_args()
     from pathlib import Path
-    from .embed import SpeechEmbedder, TextEmbedder
+    from .embed import SpeechEmbedder, TextEmbedder, final_speech, final_text
+    ap_single = a.single_encoder or a.speech == "egemaps" or a.daic
     dirs = {"models_dir": Path(a.out) / "models", "results_dir": Path(a.out) / "results"} if a.out else {}
     if a.speech == "egemaps":
         from .speech_baseline import EGeMAPS
-    speech = EGeMAPS() if a.speech == "egemaps" else SpeechEmbedder()
-    run(a.data, TextEmbedder(), speech, collapse3=not a.five_class, C=a.C, boot=a.boot, pca=a.pca, daic=a.daic, **dirs)
+    speech = EGeMAPS() if a.speech == "egemaps" else SpeechEmbedder() if ap_single else final_speech()
+    run(a.data, TextEmbedder() if ap_single else final_text(), speech, collapse3=not a.five_class, C=a.C, boot=a.boot, pca=a.pca, daic=a.daic, **dirs)
 
 
 if __name__ == "__main__":

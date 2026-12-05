@@ -16,7 +16,10 @@ def check_wav(path: str) -> dict:
         return {"ok": False, "reason": str(e), "rate": 0}
     peak = float(np.abs(x).max()) if x.size else 0.0
     clip = float((np.abs(x) >= FULL_SCALE).mean()) if x.size else 1.0
-    thr = peak * (10 ** (-40 / 20))  # 40 dB below peak, as in the VAD step
+    # 40 dB below the speech level, as in the VAD step. The level is the 99.9th percentile, not the peak, so a few
+    # loud bumps (mic knocks, pops) do not make quiet speech count as silence (STU133, STU137).
+    level = float(np.percentile(np.abs(x), 99.9)) if x.size else 0.0
+    thr = level * (10 ** (-40 / 20))
     silence = float((np.abs(x) < thr).mean()) if x.size else 1.0
     problems = []
     if rate < MIN_RATE:
