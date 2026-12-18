@@ -1,7 +1,8 @@
 // MESA proof of concept: one app, three views on the same model.
 //   /student     chat-style check-in with gentle wording and support links, no scores
 //   /counsellor  full screening output plus a history kept only in this browser tab
-//   /research    model accuracy, single modality vs multimodal, and insights
+//   /research    how the model works, a terminal that runs it, results and comparisons (research.js)
+// guide.js holds the (i) tips, "How it works" and the writing guide.
 // Accessibility settings (larger text, high contrast, read aloud, visual alerts, reduce motion) live in localStorage.
 const app = document.getElementById('app');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -113,8 +114,8 @@ function inputPanel({title, intro, prompt, button, onResult}) {
     <h1>${esc(title)}</h1><p class="muted">${esc(intro)}</p>
     <p class="big" style="max-width:32ch;margin:var(--s5) 0">${esc(prompt)}</p>
     <div class="split">
-      <div><h2>Write it</h2><textarea id="t" maxlength="20000" aria-label="${esc(prompt)}" placeholder="Type here (optional)"></textarea></div>
-      <div><h2>Or say it</h2>
+      <div><h2>Write it ${tip('words')}</h2><textarea id="t" maxlength="20000" aria-label="${esc(prompt)}" placeholder="Type here (optional)"></textarea></div>
+      <div><h2>Or say it ${tip('mic')}</h2>
         <p class="muted">Speak for 30 seconds or more in a quiet place. MESA reads both what is said (automatic transcript) and how it sounds. The recording is analysed and then deleted.</p>
         <div class="recbar" id="recbar" role="status" hidden><span class="dot" aria-hidden="true"></span> Recording <span id="time">0 s</span></div>
         <div class="actions" style="margin-top:0"><button id="rec">Start recording</button></div>
@@ -154,20 +155,19 @@ function inputPanel({title, intro, prompt, button, onResult}) {
 
 // ---------- home ----------
 function home() {
+  const role = (href, who, title, key, text) => `<div class="card"><p class="eyebrow">${who} ${tip(key)}</p><h2><a href="${href}">${title}</a></h2><p class="muted">${text}</p></div>`;
   show(node(`<div><div class="hero" style="margin-bottom:var(--s5)"><p class="tag">Proof of concept</p><h1 class="mark">MESA</h1>
     <p class="sub">Multimodal Emotion and Stress Assessment</p>
     <p class="tagline">One model, three ways to use it. Pick a view.</p></div>
     <div class="roles">
-      <a href="/student"><div class="card"><p class="eyebrow">For students</p><h2>Check in with Mesa</h2>
-        <p class="muted">Chat with Mesa by typing or sending voice messages, and get a gentle summary with places to find support.</p></div></a>
-      <a href="/counsellor"><div class="card"><p class="eyebrow">For counsellors</p><h2>Screening tool</h2>
-        <p class="muted">Analyse a student's written and spoken answers. See estimated DASS-21 bands, how strongly the model leans, and how text and voice each contributed.</p></div></a>
-      <a href="/research"><div class="card"><p class="eyebrow">For researchers</p><h2>Model results</h2>
-        <p class="muted">Text only vs voice only vs combined: does using both make the model more accurate?</p></div></a>
+      ${role('/student', 'For students', 'Check in with Mesa', 'student', 'Chat by typing or sending voice messages, and get a gentle summary with places to find support.')}
+      ${role('/counsellor', 'For counsellors', 'Screening tool', 'counsellor', "Analyse a student's written and spoken answers. See estimated DASS-21 bands and what they are based on.")}
+      ${role('/research', 'For researchers', 'Inside the model', 'model', 'See how MESA works, run it yourself in a terminal, and explore the results.')}
     </div>
-    <p class="muted" style="margin-top:var(--s6)">MESA is a research screening aid. It does not diagnose anyone and it is not a substitute for professional help.
-      Need larger text, read aloud or visual alerts? Use <b>Accessibility</b> at the top of the page.</p></div>`),
-    'MESA, Multimodal Emotion and Stress Assessment. Three views: Student check in, Counsellor screening tool, and Research model results. Use the links at the top of the page.');
+    <div class="card" style="margin-top:var(--s5)"><h2>How a check-in works</h2>${FLOW}<div class="actions"><button type="button" id="how">Who am I talking to, and where do answers go?</button></div></div>
+    <p class="muted">Need larger text, read aloud or visual alerts? Use <b>Accessibility</b> at the top of the page.</p></div>`),
+    'MESA, Multimodal Emotion and Stress Assessment. Three views: Student check in, Counsellor screening tool, and the Model page. Use the links at the top of the page.');
+  document.getElementById('how').onclick = howItWorks;
 }
 
 // ---------- student: chat-style check-in ----------
@@ -212,33 +212,115 @@ const GROUNDING = ['Look around and name <b>5 things you can see</b>.', 'Notice 
   'Listen for <b>3 things you can hear</b>.', 'Find <b>2 things you can smell</b>, or think of two smells you like.',
   'Notice <b>1 thing you can taste</b>, or take a slow sip of water.'];
 
+// ---------- the summary panel ----------
+const NEED = 3;                                   // MESA learned from three answers per student
+const MIN_WORDS = 10, MIN_SECONDS = 5;            // shorter than this and there is nothing to read ("ok", "im fine")
+const words = t => (t.match(/\S+/g) || []).length;
+// different words, so "ok ok ok ok" does not pass. Crisis wording always goes through: it is never met with "tell me more".
+const tooShort = t => new Set(t.toLowerCase().match(/[\p{L}\p{N}']+/gu) || []).size < MIN_WORDS && !CRISIS.test(t);
+const MORE = ['Thanks for telling me. Could you describe that a bit more? For example, what has been going on, or how it has affected your sleep, study or mood.',
+  'That helps, and a little more would help me understand. Can you think of one moment from the past two weeks, and how it felt?'];
+const LEVELS = ['Usual range', 'Some signs', 'Worth talking about'];
+const gentleHtml = R => `<div class="mini">${SCALES.map(s => `<div><span>${NOUN[s]}</span><span class="pill ${R[s].band}">${GENTLE[R[s].band]}</span></div>`).join('')}</div>`;
+const progressHtml = n => `<p class="count">${n < NEED ? `In progress... ${n}/${NEED}` : `${NEED}/${NEED} answers in →`}</p>
+  <div class="pips" role="img" aria-label="${Math.min(n, NEED)} of ${NEED} answers">${[1, 2, 3].map(i => `<span class="${i <= n ? 'on' : ''}"></span>`).join('')}</div>
+  <p class="muted">${n < NEED ? `MESA needs ${NEED - n} more answer${NEED - n > 1 ? 's' : ''} before it can give you a summary. ${tip('three')}` : 'That is enough for a summary.'}</p>`;
+const COMPUTING = '<p class="count">Computing...</p><div class="working"></div><p class="muted">MESA is reading all your answers together. The first time can take up to a minute.</p>';
+
+// how often MESA picked the same band as the DASS-21 in testing, for the kind of input used
+function hitRate(R, typed, spoken) {
+  if (!R || MODEL.demo) return '';
+  const acc = s => (spoken ? R.subscales[s].metrics[typed ? 'fusion' : 'speech'] : R.subscales[s].text_all).accuracy;
+  return `In testing, MESA landed on the same level as the DASS-21 for about ${Math.round(SCALES.reduce((a, s) => a + acc(s), 0) / SCALES.length * 10)} in 10 students.`;
+}
+
+// DASS-21 next to MESA. score: 0-42, b: DASS band 0-4, R: MESA results
+function compareHtml(score, b, R, rate) {
+  const d = s => Math.min(b[s], 2), m = s => TO3.indexOf(R[s].band), diff = SCALES.filter(s => d(s) !== m(s));
+  const lane = (who, l) => `<div class="lane" aria-hidden="true"><span>${who}</span><div class="seg">${LEVELS.map((t, i) => `<span class="${i === l ? 'on l' + i : ''}">${t}</span>`).join('')}</div></div>`;
+  return `<p class="eyebrow">DASS-21 next to MESA ${tip('dass')}</p>${SCALES.map(s => `<div class="cmpr"><div class="dhead"><b>${NOUN[s]}</b><span class="muted small">${d(s) === m(s) ? '✓ Same level' : m(s) < d(s) ? '↓ MESA read it lower' : '↑ MESA read it higher'}</span></div>
+      ${lane('DASS-21', d(s))}${lane('MESA', m(s))}<span class="sr">DASS-21: ${LEVELS[d(s)]}. MESA: ${LEVELS[m(s)]}.</span>
+      <p class="muted small" style="margin:var(--s2) 0 0">DASS-21 score: ${score[s]} of 42 (${BAND[DASS_BANDS[b[s]]].toLowerCase()})</p></div>`).join('')}
+    <div class="trust"><h3 style="margin:0 0 var(--s2)">Which one to trust: the DASS-21</h3>
+      <p>${diff.length ? `They differ on ${diff.map(s => NOUN[s].toLowerCase()).join(' and ')}. Where that happens, go with the DASS-21.` : 'Both point the same way on all three. That is a good sign, but the DASS-21 is still the one to go by.'}</p>
+      <ul class="plain small"><li>The DASS-21 is a tested questionnaire that asks you directly. MESA makes an estimate from a few sentences, and it learned from a small group of students.</li>
+        ${rate ? `<li>${rate}</li>` : ''}<li>They cover different times: the DASS-21 asks about the past week, and the check-in about the past two weeks.</li>
+        ${diff.some(s => m(s) > d(s)) ? '<li>Where MESA read higher, your words may have touched on something the questions did not ask about, or MESA may simply be wrong.</li>' : ''}</ul>
+      <p>Neither is a diagnosis. If things feel hard, that matters more than either result, and it is worth talking to someone.</p></div>`;
+}
+
 const TONE_LABEL = {steady: 'steady and light', gentle: 'extra gentle', careful: 'calm and careful'};
 
 // Two modes. Guided: scripted questions. AI: Gemini writes each reply (server /chat) and MESA's latest result,
 // computed from everything the student has typed and said so far, sets the tone. Both end in the same summary.
 function student() {
   const texts = [], clips = [], convo = [];
-  let step = -1, recording = false, t0 = 0, timer = null, crisisShown = false, ack = 0, ai = false, usedReplies = new Set(), ai3 = null, dass = null, didActivity = false, last = null;
-  const el = node(`<div class="chat">
+  let step = -1, recording = false, t0 = 0, timer = null, crisisShown = false, ack = 0, ai = false, usedReplies = new Set(), ai3 = null, scored = -1, dass = null, didActivity = false, last = null, results = null, part = '', asked = 0;      // part: a short answer waiting for more
+  document.body.classList.add('studio');
+  fetch('/api/results').then(r => r.json()).then(d => { results = d.results; }).catch(() => {});   // only for "x in 10" in the trust note
+  const el = node(`<div class="studio-grid"><section class="pane chat" aria-label="Chat">
     <div class="chat-head"><span class="avatar" aria-hidden="true">M</span>
-      <div><h1>Check in with Mesa</h1><p class="muted">Nothing you write or say is saved. Mesa is a research tool, not a diagnosis.</p></div></div>
-    <div class="log" id="log" role="log" aria-live="polite" aria-label="Conversation with Mesa"></div>
+      <div><h1>Check in with Mesa</h1><p class="muted small" id="who">Nothing you write or say is saved. Not a diagnosis.</p></div>
+      <div class="tools"><button type="button" id="how">How it works</button><button type="button" id="tips">Writing tips</button></div></div>
+    <div class="log" id="log" role="log" tabindex="0" aria-live="polite" aria-label="Conversation with Mesa"></div>
+    <div class="dock"><button type="button" id="jump" hidden>New message ↓</button>
     <form class="composer" id="comp" hidden>
-      <div class="recbar" id="recbar" role="status" hidden><span class="dot" aria-hidden="true"></span> Recording <span id="time">0 s</span>. Press the mic again to send.
+      <div class="recbar" id="recbar" role="status" hidden><span class="dot" aria-hidden="true"></span> Recording <span id="time">0 s</span>. 30 seconds or more is best. Press the mic again to send.
         <div class="meter"><div id="lvl"></div></div></div>
       <div class="row-in">
         <label class="sr" for="msg">Your message</label>
-        <textarea id="msg" rows="1" maxlength="5000" placeholder="Type a message, or press the mic to talk"></textarea>
+        <textarea id="msg" rows="1" maxlength="5000" aria-describedby="wb" placeholder="Message Mesa"></textarea>
         <button type="button" class="say" id="mic" aria-label="Record a voice message">${MIC}</button>
         <button class="primary" id="send" type="submit">Send</button>
       </div>
-      <div class="row-sub"><span class="muted">Enter to send, Shift+Enter for a new line.</span><button type="button" class="quiet" id="skip">Skip this one</button></div>
+      <div class="row-sub"><span class="wordbar" id="wb"><i aria-hidden="true"></i><span></span>${tip('words')}</span><span class="muted">Enter to send, Shift+Enter for a new line</span><button type="button" class="quiet" id="skip">Skip this one</button></div>
     </form>
-    <p class="err" id="err" role="alert"></p></div>`);
+    <p class="err" id="err" role="alert"></p></div></section>
+    <aside class="pane side" aria-labelledby="side-h"><div class="side-head"><h2 id="side-h">Your summary</h2>${tip('summary')}<span class="side-status" id="status"></span><button type="button" class="side-toggle" aria-expanded="false" aria-controls="panel">Show</button></div>
+      <ol class="stages" aria-label="Steps"><li>Chat</li><li>Compute</li><li>Results</li></ol>
+      <div class="side-scroll" id="panel" tabindex="0" role="region" aria-labelledby="side-h"></div>
+      <p class="contact">Need to talk to someone now? <b>Befrienders 03-7627 2929</b>, 24 hours. In danger: <b>999</b>.</p></aside></div>`);
   show(el, false);
   const $ = s => el.querySelector(s), log = $('#log'), comp = $('#comp'), msg = $('#msg'), mic = $('#mic');
   const wait = ms => new Promise(r => setTimeout(r, A.calm ? 60 : ms));
-  const scroll = () => (log.lastElementChild || log).scrollIntoView({block: 'end', behavior: A.calm ? 'auto' : 'smooth'});
+  // Keeps the newest message in view. If the student has scrolled up to read, it offers a button instead of jumping.
+  let pinned = true;
+  const jump = $('#jump'), atEnd = () => log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  const toEnd = () => { log.scrollTop = log.scrollHeight; pinned = true; jump.hidden = true; };
+  const scroll = force => { if (force || pinned) toEnd(); else jump.hidden = false; };
+  log.onscroll = () => { pinned = atEnd(); if (pinned) jump.hidden = true; };
+  jump.onclick = toEnd;
+  new ResizeObserver(() => { if (pinned) toEnd(); }).observe(log);      // the composer opening or growing shrinks the log
+
+  const turns = () => texts.length + clips.length;
+  const side = $('.side'), toggle = $('.side-toggle');
+  const openSide = on => { side.classList.toggle('open', on); toggle.setAttribute('aria-expanded', on); toggle.textContent = on ? 'Hide' : 'Show'; };
+  toggle.onclick = () => openSide(!side.classList.contains('open'));
+  // stage: 0 chat, 1 computing, 2 results
+  function panel(stage, html, status) {
+    side.querySelectorAll('.stages li').forEach((li, i) => { li.className = i < stage || stage === 2 ? 'did' : i === stage ? 'now' : ''; });
+    $('#panel').innerHTML = html; $('#panel').scrollTop = 0; $('#status').textContent = status;
+    if (stage === 2) openSide(true);      // narrow screens: the panel is folded until there is something to see
+  }
+  const progress = () => panel(0, progressHtml(turns()), `In progress... ${Math.min(turns(), NEED)}/${NEED}`);
+  const rate = () => hitRate(results, texts.length, clips.length);
+  function showResults() {
+    const n = turns();
+    panel(2, `<p class="eyebrow">What MESA picked up ${tip('bands')}</p>${gentleHtml(ai3)}
+      <p class="muted small" style="margin:var(--s4) 0 0">Based on ${n} answer${n > 1 ? 's' : ''}.${ai ? ' It updates as you keep chatting.' : ''}${n < NEED ? ` That is fewer than the ${NEED} MESA is used to, so take it as a rough guess.` : ''}</p>
+      <div class="trust"><h3 style="margin:0 0 var(--s2)">How far to trust this</h3><p>It is an experimental estimate from how you write and speak, and it can be wrong. ${rate()}</p>
+      <p>For a more reliable check, take the DASS-21 at the end of the chat. Both results will show here side by side.</p></div>`, 'Results ready');
+  }
+  // scores everything said so far; results are kept, so nothing is computed twice
+  async function compute() {
+    if (scored === turns()) return null;
+    if (turns() >= NEED || !ai) panel(1, COMPUTING, 'Computing...');
+    const n = turns(), j = await predict(texts.join('\n\n'), clips.length ? await joinWav(clips) : null);
+    ai3 = j.results; scored = n;
+    return j;
+  }
+  const spoken = f => `<span class="sr"> ${SCALES.map(s => `${NOUN[s]}: ${f(s)}`).join('. ')}.</span>`;      // screen readers and read aloud get the results in the chat
+  const where = () => innerWidth > 1000 ? 'on the right' : 'at the top';
   const typing = () => { const t = node('<div class="msg bot typing" aria-hidden="true"><span></span><span></span><span></span></div>'); log.append(t); scroll(); return t; };
 
   async function bot(html, cls = '', delay = 400 + Math.min(900, html.length * 10)) {
@@ -250,16 +332,16 @@ function student() {
     m.append(sayBtn(text, 'Read this message aloud')); speak(text); scroll();
     return m;
   }
-  function me(html) { log.append(node(`<div class="msg me">${html}</div>`)); scroll(); }
+  function me(html) { log.append(node(`<div class="msg me">${html}</div>`)); scroll(true); }
   function chips(options, onPick) {
     const c = node(`<div class="chips" role="group" aria-label="Choose a reply">${options.map(([label], i) => `<button type="button" data-i="${i}">${esc(label)}</button>`).join('')}</div>`);
     c.querySelectorAll('button').forEach(b => b.onclick = () => { c.remove(); onPick(options[+b.dataset.i]); });
     log.append(c); scroll(); c.querySelector('button').focus({preventScroll: true});
   }
   const openInput = () => {
-    const skip = $('#skip'), turns = texts.length + clips.length;
-    skip.textContent = ai ? 'See my summary' : 'Skip this one'; skip.hidden = ai && turns < 2;
-    comp.hidden = false; msg.value = ''; msg.style.height = ''; msg.focus({preventScroll: true}); scroll();
+    const skip = $('#skip');
+    skip.textContent = ai ? 'Finish chat' : 'Skip this one'; skip.hidden = ai && turns() < NEED;
+    comp.hidden = false; msg.value = ''; msg.style.height = ''; count(); msg.focus({preventScroll: true}); scroll();
   };
 
   async function aiStart() {
@@ -269,18 +351,20 @@ function student() {
 
   async function aiReply(text, clip) {
     convo.push({role: 'user', text: text || `[Voice message, ${Math.round(clip.seconds)} seconds]`});
-    const t = typing();
+    const t = typing(), first = !ai3 || scored < NEED;
     let signal = null;
-    try { const j = await predict(texts.join('\n\n'), clips.length ? await joinWav(clips) : null); signal = j.results; if (clip) { t.remove(); await spokenCrisis(j); log.append(t); } } catch (e) {}
+    try { const j = await compute(); signal = ai3; if (turns() >= NEED) showResults(); if (clip) { t.remove(); await spokenCrisis(j); log.append(t); scroll(); } }
+    catch (e) { if (turns() >= NEED) panel(0, `<p class="count">Not ready yet</p><p class="muted">The model did not answer this time. It will try again with your next message.</p>`, 'Not ready'); }
     try {
       const r = await fetch('/chat', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({messages: convo.slice(-40), signal})});
       const j = await r.json();
       if (!r.ok) throw new Error(j.detail || r.statusText);
       t.remove(); convo.push({role: 'model', text: j.reply});
       const m = await bot(esc(j.reply).replace(/\n/g, '<br>'), j.crisis ? 'alert' : '', 0);
-      m.querySelector('.body').append(node(`<p class="tone">Mesa adjusted its tone: ${TONE_LABEL[j.tone] || j.tone}</p>`));
+      m.querySelector('.body').append(node(`<p class="tone">Mesa adjusted its tone: ${TONE_LABEL[j.tone] || j.tone} ${tip('tone')}</p>`)); scroll();
+      if (first && scored >= NEED) await bot(`Your summary is ready ${where()}. Keep chatting and it will update, or press <b>Finish chat</b> for next steps.${spoken(s => GENTLE[ai3[s].band])}`);
     } catch (e) {
-      t.remove(); ai = false;
+      t.remove(); ai = false; $('#who').textContent = 'Guided check-in: fixed questions, no Gemini.';
       await bot('AI chat is not available right now, so let us carry on with a guided check-in instead.');
       return next();
     }
@@ -297,7 +381,7 @@ function student() {
     if (last) return chips([['See my summary'], ['Change my last answer']], ([c]) => {
       me(esc(c));
       if (c.startsWith('See')) return finish();
-      (last === 'text' ? texts : clips).pop(); last = null; step -= 2; next();
+      (last === 'text' ? texts : clips).pop(); last = null; step -= 2; progress(); next();
     });
     finish();
   }
@@ -308,21 +392,41 @@ function student() {
   // Voice messages are transcribed on the server, so the same rule-based check covers spoken words.
   const spokenCrisis = async j => { if (j && j.transcript && CRISIS.test(j.transcript) && !crisisShown) await crisis(); };
 
+  async function askMore() {
+    await bot(MORE[asked++ % MORE.length] + (ai ? '' : ' If you would rather not, press <b>Skip this one</b>.'));
+    openInput();
+  }
+
   async function answer({text, clip}) {
     comp.hidden = true; $('#err').textContent = '';
-    if (text) { me(esc(text).replace(/\n/g, '<br>')); texts.push(text); }
+    const chatting = ai && turns() >= NEED;      // the summary is ready, so short replies are normal conversation
+    if (text) {
+      me(esc(text).replace(/\n/g, '<br>'));
+      text = (part + ' ' + text).trim();
+      if (tooShort(text)) { if (!chatting) { part = text; return askMore(); } }
+      else texts.push(text);
+      part = '';
+    }
     if (clip) {
-      clips.push(clip.blob);
       me(`<span class="voice">${MIC} Voice message, ${Math.round(clip.seconds)} s</span><audio controls src="${URL.createObjectURL(clip.blob)}"></audio>`);
     }
+    if (clip && clip.seconds < MIN_SECONDS && !chatting) {
+      // too short to score, but what was said still goes through the crisis check
+      const t = typing();
+      let j = null; try { j = await predict('', await joinWav([clip.blob])); } catch (e) { /* no usable speech */ }
+      t.remove(); await spokenCrisis(j);
+      if (!j || !CRISIS.test(j.transcript || '')) return askMore();
+    }
+    if (clip) clips.push(clip.blob);
     last = clip ? 'clip' : 'text';
+    if (!ai || turns() < NEED) progress();
     if (text && CRISIS.test(text) && !crisisShown) {
       const m = await crisis();
       if (ai) { convo.push({role: 'user', text}, {role: 'model', text: m.textContent.trim()}); return openInput(); }
     } else if (ai) {
       return aiReply(text, clip);
     } else if (clip) {
-      await bot(clip.seconds < 8 ? 'Thanks, I got your voice message. If you can, a longer one helps me understand more.' : 'Thanks, I got your voice message.');
+      await bot(clip.seconds < 8 && !crisisShown ? 'Thanks, I got your voice message. If you can, a longer one helps me understand more.' : 'Thanks, I got your voice message.');
     } else {
       const hit = reflect(text, usedReplies);
       if (hit) usedReplies.add(hit[1]);
@@ -332,28 +436,23 @@ function student() {
   }
 
   async function finish() {
-    await bot('Thank you for sharing all of that. Give me a moment while I look over it.');
-    let t = typing(), j;
-    const slow = setTimeout(async () => {   // a cold server can take up to a minute; say so instead of a silent "..."
-      t.remove(); await bot('Still working on it. The first check after a quiet spell can take up to a minute.'); t = typing();
-    }, 8000);
-    try { j = await predict(texts.join('\n\n'), clips.length ? await joinWav(clips) : null); }
-    catch (e) { clearTimeout(slow); t.remove(); await bot('Sorry, something went wrong on my side: ' + esc(e.message)); return chips([['Try again']], finish); }
-    clearTimeout(slow); t.remove();
+    if (scored !== turns()) await bot('Thank you for sharing all of that. Give me a moment while I look over it.');
+    const t = typing();
+    let j;
+    try { j = await compute(); }
+    catch (e) { t.remove(); progress(); await bot('Sorry, something went wrong on my side: ' + esc(e.message)); return chips([['Try again']], finish); }
+    t.remove();
     await spokenCrisis(j);
-    ai3 = j.results;
-    const R = ai3, level = Math.max(...SCALES.map(s => TO3.indexOf(R[s].band)));
-    await bot(`<p class="eyebrow" style="margin-bottom:var(--s2)">What MESA picked up (experimental)</p><div class="mini">${SCALES.map(s =>
-      `<div><span>${NOUN[s]}</span><span class="pill ${R[s].band}">${GENTLE[R[s].band]}</span></div>`).join('')}</div>
-      <p class="muted small" style="margin:var(--s3) 0 0">An estimate from how you write and speak, made by a research model. It can be wrong.</p>`, 'result');
-    await stepped(level, false);
+    showResults();
+    await bot(`Your summary is ${where()}.${spoken(s => GENTLE[ai3[s].band])}`);
+    await stepped(Math.max(...SCALES.map(s => TO3.indexOf(ai3[s].band))), false);
   }
 
   // ---------- after the check-in: stepped next steps, the DASS-21 next to the AI estimate, calming activities ----------
   async function stepped(level, severe) {
     if (level >= 2) await bot(`<b>${severe ? 'Please reach out soon.' : 'You do not have to deal with this alone.'}</b> ${LEVEL_MSG[2]}${supportHtml()}`, severe ? 'alert' : '');
     else await bot(LEVEL_MSG[level]);
-    if (!dass) await bot('Want a more reliable check? The DASS-21 is a short, validated questionnaire (21 statements, about 3 minutes). I will show your answers next to what I picked up.');
+    if (!dass) await bot('Want a more reliable check? The DASS-21 is a short, validated questionnaire (21 statements, about 3 minutes). Your scores will show next to what MESA picked up, with a note on which to trust.');
     afterMenu();
   }
 
@@ -375,7 +474,7 @@ function student() {
         `<label><input type="radio" name="d${i + 1}" value="${o.v}" required><span aria-hidden="true">${o.v}</span><span class="sr">${esc(o.label)}</span></label>`).join('')}</div></fieldset>`).join('')}
       <p class="muted small" aria-live="polite" data-left>0 of 21 answered</p>
       <div class="actions"><button class="primary" type="submit">See my results</button></div></form></div>`), f = w.querySelector('form');
-    log.append(w); w.scrollIntoView({block: 'start', behavior: A.calm ? 'auto' : 'smooth'});
+    log.append(w); pinned = false; log.scrollTop = w.offsetTop - log.offsetTop - 8;   // start at statement 1, not the end
     f.onchange = () => { f.querySelector('[data-left]').textContent = `${[...new FormData(f).keys()].length} of 21 answered`; };
     f.onsubmit = e => {
       e.preventDefault();
@@ -389,12 +488,8 @@ function student() {
   async function dassResults(r) {
     dass = Object.fromEntries(SCALES.map(s => [s, 2 * DASS_ITEMS[s].reduce((a, i) => a + r[i], 0)]));
     const b = Object.fromEntries(SCALES.map(s => [s, dassBand(s, dass[s])]));
-    await bot(`<p class="eyebrow">Your DASS-21 results</p>${SCALES.map(s => {
-      const name = BAND[DASS_BANDS[b[s]]], mesa = ai3 && ai3[s].band;
-      return `<div class="dres"><div class="dhead"><b>${NOUN[s]}</b><span class="pill ${DASS_BANDS[b[s]]}">${name}</span></div>
-        <div class="steps" role="img" aria-label="${NOUN[s]}: ${name}, score ${dass[s]} of 42">${DASS_BANDS.map((x, i) => `<span class="${i === b[s] ? 'on ' + x : ''}"></span>`).join('')}</div>
-        <p class="muted small">Score ${dass[s]} of 42.${mesa ? ` MESA picked up: ${GENTLE[mesa].toLowerCase()} (${TO3[b[s]] === mesa ? 'matches' : 'differs'}).` : ''}</p></div>`;
-    }).join('')}<p class="muted small" style="margin:var(--s3) 0 0">The DASS-21 measures how you felt over the past week. It is a screening questionnaire, not a diagnosis. Where it and MESA differ, trust the questionnaire.</p>`, 'result');
+    panel(2, compareHtml(dass, b, ai3, rate()), 'DASS-21 and MESA');
+    await bot(`Your DASS-21 scores are ${where()}, next to what MESA picked up. Where the two differ, trust the questionnaire.${spoken(s => `${BAND[DASS_BANDS[b[s]]]}, score ${dass[s]} of 42`)}`);
     const level = Math.max(...SCALES.map(s => Math.min(b[s], 2))), severe = SCALES.some(s => b[s] >= 3);
     await stepped(level, severe);
   }
@@ -475,12 +570,18 @@ function student() {
     answer({text});
   };
   msg.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); comp.requestSubmit(); } };
-  msg.oninput = () => { msg.style.height = 'auto'; msg.style.height = Math.min(msg.scrollHeight, window.innerHeight * .3) + 'px'; };
+  const GOAL = 25;      // words per answer: what students in the study typically wrote
+  function count() {
+    const n = words(part + ' ' + msg.value), wb = $('#wb');
+    wb.classList.toggle('good', n >= GOAL); wb.style.setProperty('--w', Math.min(100, n / GOAL * 100) + '%');
+    wb.children[1].textContent = !n ? 'Aim for 3 to 5 sentences' : n < MIN_WORDS ? `${n} word${n > 1 ? 's' : ''}, a bit more please` : n < GOAL ? `${n} words, aim for ${GOAL} or more` : `${n} words, good length`;
+  }
+  msg.oninput = () => { count(); msg.style.height = 'auto'; msg.style.height = Math.min(msg.scrollHeight, window.innerHeight * .3) + 'px'; };
   $('#skip').onclick = async () => {
     if (recording) { MesaRecorder.stop(); resetRec(); }
     comp.hidden = true;
-    if (ai) { me('See my summary'); return finish(); }
-    me('Skip'); last = null; await bot('No problem.'); next();
+    if (ai) { me('Finish chat'); return finish(); }
+    me('Skip'); last = null; part = ''; await bot('No problem.'); next();
   };
   const meter = () => { if (!recording) return; $('#lvl').style.width = Math.min(100, MesaRecorder.level() * 100) + '%'; requestAnimationFrame(meter); };
   function resetRec() { clearInterval(timer); recording = false; $('#recbar').hidden = true; mic.classList.remove('on'); mic.setAttribute('aria-label', 'Record a voice message'); }
@@ -495,13 +596,22 @@ function student() {
     timer = setInterval(() => { $('#time').textContent = Math.round((Date.now() - t0) / 1000) + ' s'; }, 250);
   };
 
+  $('#how').onclick = howItWorks; $('#tips').onclick = writingGuide;
+  progress();
   (async () => {
-    await bot('Hi, I am Mesa 👋 I am here to help you check in with how you have been feeling.');
-    if (!document.documentElement.className.includes('a11y-')) await bot('Tip: for bigger text, high contrast, or having everything read aloud, open <b>Accessibility</b> at the top of the page.');
-    await bot('It takes about three minutes. Type or send voice messages, whichever feels easier. Nothing is saved.');
-    if (!MODEL.ai_chat) return mood();
-    await bot('You can chat freely with AI Mesa, or do a quick guided check-in. In AI chat, what you type is sent to Google Gemini to write my replies. MESA does not keep it, but please leave out names and personal details.');
-    chips([['💬 Chat with AI Mesa', 'ai'], ['🧭 Guided check-in', 'guided']], ([label, mode]) => { me(esc(label)); ai = mode === 'ai'; mood(); });
+    await bot('Hi, I am Mesa 👋 I am here to help you check in with how you have been feeling. It takes about three minutes, by typing or by voice, and nothing is saved here.');
+    await bot('For bigger text, high contrast or read aloud, open <b>Accessibility</b> at the top. Otherwise, pick how you would like to check in:');
+    const card = (mode, title, rows, off) => `<div class="mode"><h3>${title} ${tip(mode)}</h3><dl>${rows.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>
+      <button type="button" class="primary" data-mode="${mode}"${off ? ' disabled' : ''}>${off ? 'Not available right now' : mode === 'ai' ? 'Start AI chat' : 'Start guided check-in'}</button></div>`;
+    const c = node(`<div class="modes" role="group" aria-label="Choose a check-in">
+      ${card('ai', '💬 AI chat', [['Who you chat with', 'Google Gemini, playing Mesa'], ['Who makes your results', 'The MESA model, not Gemini'], ['Good to know', 'What you type is sent to Google. Leave out names and personal details.']], !MODEL.ai_chat)}
+      ${card('guided', '🧭 Guided check-in', [['Who you chat with', 'A fixed script with three questions. No Gemini.'], ['Who makes your results', 'The MESA model'], ['Good to know', 'The same questions students answered in the study.']])}</div>`);
+    c.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
+      ai = b.dataset.mode === 'ai'; c.remove(); me(ai ? 'AI chat' : 'Guided check-in');
+      $('#who').textContent = ai ? 'AI chat: replies by Google Gemini, results by MESA.' : 'Guided check-in: fixed questions, no Gemini. Results by MESA.';
+      mood();
+    });
+    log.append(c); pinned = false; log.scrollTop = c.offsetTop - log.offsetTop - 8;      // small screens: start at the first card
   })();
   async function mood() {
     await bot('First things first: how is today going?');
@@ -516,14 +626,14 @@ const history = () => { try { return JSON.parse(sessionStorage.getItem(HKEY) || 
 function counsellorResult(entry) {
   const R = entry.results;
   show(node(`<div class="card" aria-live="polite"><p class="eyebrow">${esc(entry.ref || 'Unlabelled')} · ${esc(new Date(entry.at).toLocaleString('en-GB'))} · ${entry.used.text ? 'text' : ''}${entry.used.text && entry.used.voice ? ' + ' : ''}${entry.used.voice ? 'voice' : ''}</p>
-    <h1>Screening result</h1>
+    <h1>Screening result ${tip('cbands')}</h1>
     ${entry.transcript ? `<p class="muted"><b>Heard in the recording</b> (automatic transcript, may contain errors; not saved): "${esc(entry.transcript)}"</p>` : ''}
     <div class="scales">${SCALES.map(s => {
       const r = R[s], P = pcts(r.probabilities);
-      return `<div class="scale"><h3>${cap(s)}</h3><p><span class="pill ${r.band}">${BAND[r.band]}</span> <span class="muted">model leaning: ${lean(r.confidence)}</span></p>
+      return `<div class="scale"><h3>${cap(s)}</h3><p><span class="pill ${r.band}">${BAND[r.band]}</span> <span class="muted">model leaning: ${lean(r.confidence)} ${tip('lean')}</span></p>
         ${Object.entries(r.probabilities).map(([b, v]) => hbar(BAND[b], v, b === r.band ? '' : 'dim', () => P[b] + '%')).join('')}
-        <p class="muted" style="margin:var(--s1) 0 0;font-size:.85em">Model probabilities, not calibrated.</p>
-        <p class="muted" style="margin:var(--s3) 0 0">Weight given to each input</p>
+        <p class="muted" style="margin:var(--s1) 0 0;font-size:.85em">Model probabilities, not calibrated ${tip('probs')}</p>
+        <p class="muted" style="margin:var(--s3) 0 0">Weight given to each input ${tip('weights')}</p>
         ${hbar('Words', r.modality_weights.text)}${hbar('Voice tone', r.modality_weights.speech, 'alt')}</div>`;
     }).join('')}</div>
     <p class="muted">${esc(entry.disclaimer)} Bands estimate DASS-21 severity from language and voice. Confirm with the DASS-21 itself and a clinical conversation.</p>
@@ -551,88 +661,14 @@ function counsellor() {
   const clr = document.getElementById('clear'); if (clr) clr.onclick = () => { sessionStorage.removeItem(HKEY); counsellor(); };
 }
 
-// ---------- research ----------
-const COND = {text: ['Text only', 'alt'], speech: ['Voice only', 'dim'], fusion: ['Combined', '']};
-
-// H1: combined (multimodal) beats both single-modality models on macro F1
-function verdict(r) {
-  const f = r.metrics.fusion.macro_f1, t = r.metrics.text.macro_f1, v = r.metrics.speech.macro_f1, best = Math.max(t, v);
-  const p = Math.max(r.paired.fusion_minus_text.p_one_sided, r.paired.fusion_minus_speech.p_one_sided);
-  if (f > best && p < .05) return ['ok', 'Supported', 'Combined beats both single models (p < .05).'];
-  if (f > best) return ['mild', 'Trend only', `Combined scores highest, but the gain is not significant (p = ${p.toFixed(2)}).`];
-  return ['moderate', 'Not supported', `${t >= v ? 'Text' : 'Voice'} alone scores as high or higher.`];
-}
-
-function modalityCard(R) {
-  const groups = [...SCALES.map(s => [cap(s), c => R.subscales[s].metrics[c].macro_f1]),
-    ['Average', c => SCALES.reduce((a, s) => a + R.subscales[s].metrics[c].macro_f1, 0) / SCALES.length]];
-  const avg = groups[3][1];
-  const rows = SCALES.map(s => {
-    const r = R.subscales[s], m = c => r.metrics[c].macro_f1, best = Math.max(m('text'), m('speech')), [cls, label, why] = verdict(r);
-    const top = Math.max(m('text'), m('speech'), m('fusion'));
-    return `<tr><th scope="row">${cap(s)}</th>${Object.keys(COND).map(c => `<td${m(c) === top ? ' class="best"' : ''}>${m(c).toFixed(2)}</td>`).join('')}
-      <td>${m('fusion') - best >= 0 ? '+' : ''}${(m('fusion') - best).toFixed(2)}</td><td><span class="pill ${cls}">${label}</span><br><span class="muted">${esc(why)}</span></td></tr>`;
-  }).join('');
-  return `<div class="card"><p class="eyebrow">Hypothesis</p><h2>Is multimodal more accurate than a single modality?</h2>
-    <p class="muted">We expected the combined model (text and voice together) to beat both single-modality models. Higher macro F1 is better; the dashed line is chance (0.33).</p>
-    ${MODEL.demo ? '<p class="note">These numbers come from the synthetic demo data, so they say nothing about the hypothesis yet. Retrain on the real participant data to test it.</p>' : ''}
-    <div class="legend" aria-hidden="true">${Object.values(COND).map(([l, c]) => `<span><i class="fill ${c}"></i>${l}</span>`).join('')}</div>
-    <div class="gchart" aria-hidden="true">${groups.map(([name, f]) => `<div class="grp"><div class="cols"><div class="chance"></div>
-      ${Object.entries(COND).map(([c, [, cls]]) => `<div class="col fill ${cls}" style="height:${(f(c) * 100).toFixed(1)}%"><span>${f(c).toFixed(2)}</span></div>`).join('')}
-      </div><p>${name}</p></div>`).join('')}</div>
-    <p>On average, combined scores <b>${avg('fusion').toFixed(2)}</b>, text only <b>${avg('text').toFixed(2)}</b> and voice only <b>${avg('speech').toFixed(2)}</b>.</p>
-    <div class="tablewrap"><table class="cmp"><caption class="sr">Macro F1 by subscale and input</caption>
-      <tr><th scope="col">Subscale</th>${Object.values(COND).map(([l]) => `<th scope="col">${l}</th>`).join('')}<th scope="col">Combined vs best single</th><th scope="col">Hypothesis</th></tr>
-      ${rows}</table></div></div>`;
-}
-
-async function research() {
-  const d = await (await fetch('/api/results')).json();
-  if (!d.results) {
-    show(node(`<div class="card narrow"><h1>Model results</h1><p>No results yet. Train the model first:</p>
-      <div class="script"><code>python -m ml.train --data data/raw</code><br><code>python -m ml.insights --data data/raw</code></div></div>`));
-    return;
-  }
-  const R = d.results, I = d.insights, m = d.meta || {};
-  const el = node(`<div>
-    <div class="card"><p class="eyebrow">Research view</p><h1>Model results</h1>
-      <div class="fields" style="margin-bottom:0">
-        <div><p class="muted">Participants</p><p class="stat">${R.n}</p></div>
-        <div><p class="muted">Classes</p><p class="stat">${R.collapse3 ? '3' : '5'}</p></div>
-        <div><p class="muted">Trained</p><p class="stat" style="font-size:1.1rem">${esc((m.trained_at || '').replace('T', ' '))}</p></div>
-        <div><p class="muted">Encoders</p><p style="margin:0">${esc(m.text_model || '?')}<br>${esc(m.speech_model || '?')}</p></div>
-      </div>
-      <p class="muted" style="margin-top:var(--s4)">Macro F1 from participant-level cross-validation, with 95% bootstrap intervals. Chance level for 3 balanced classes is about 0.33.</p></div>
-    ${modalityCard(R)}
-    <div class="scales">${SCALES.map(s => {
-      const r = R.subscales[s];
-      return `<div class="card" style="margin:0"><h2>${cap(s)}</h2>
-        ${Object.entries(COND).map(([c, [lab, cls]]) => hbar(`${lab} [${r.ci95[c].map(v => v.toFixed(2)).join(', ')}]`, r.metrics[c].macro_f1, cls, v => v.toFixed(2))).join('')}
-        <p class="muted" style="margin-top:var(--s3)">Combined vs text ${r.paired.fusion_minus_text.mean >= 0 ? '+' : ''}${r.paired.fusion_minus_text.mean.toFixed(3)} (p = ${r.paired.fusion_minus_text.p_one_sided.toFixed(2)}),
-          vs voice ${r.paired.fusion_minus_speech.mean >= 0 ? '+' : ''}${r.paired.fusion_minus_speech.mean.toFixed(3)} (p = ${r.paired.fusion_minus_speech.p_one_sided.toFixed(2)})</p>
-        <table class="cm"><tr><th>True \\ predicted</th>${['N', 'Mi', 'Mo+'].map(h => `<th>${h}</th>`).join('')}</tr>
-          ${r.confusion_fusion.map((row, i) => `<tr><th>${['Normal', 'Mild', 'Moderate+'][i]}</th>${row.map(v => `<td>${v}</td>`).join('')}</tr>`).join('')}</table></div>`;
-    }).join('')}</div>
-    ${I ? `<div class="card"><h2>Insights</h2><p class="muted">Exploratory. With a small sample, treat these as leads to discuss, not findings.</p>
-      <div class="scales">${SCALES.map(s => {
-        const e = I.errors[s], w = I.words[s], g = I.regression[s];
-        return `<div class="scale"><h3>${cap(s)}</h3>
-          <p class="muted">Fusion weight leans on <b>${e.leans_on === 'speech' ? 'voice' : 'text'}</b>. Text and voice agree on ${pct(e.text_speech_agree)} of participants; at least one is right for ${pct(e.either_modality_correct)}.</p>
-          <p class="muted" style="margin-bottom:var(--s1)">Words linked to higher scores</p><div class="words">${w.elevated.slice(0, 6).map(x => `<span>${esc(x.word)}</span>`).join('')}</div>
-          <p class="muted" style="margin:var(--s3) 0 0">Score regression (Spearman rho): text ${g.text.spearman.toFixed(2)}, voice ${g.speech.spearman.toFixed(2)}, combined ${g.fusion.spearman.toFixed(2)}</p></div>`;
-      }).join('')}</div></div>` : ''}</div>`);
-  const sub = SCALES.map(s => { const r = R.subscales[s]; return `${cap(s)}: text ${r.metrics.text.macro_f1.toFixed(2)}, voice ${r.metrics.speech.macro_f1.toFixed(2)}, combined ${r.metrics.fusion.macro_f1.toFixed(2)}, ${verdict(r)[1]}`; });
-  show(el, `Model results. ${R.n} participants. Single modality versus multimodal, macro F1. ${sub.join('. ')}.${MODEL.demo ? ' These are demo numbers from synthetic data.' : ''}`);
-}
-
 (async () => {
   applyA11y();
   document.getElementById('a11y').onclick = e => a11yPanel(e.currentTarget);
   const path = location.pathname.replace(/\/$/, '') || '/';
   document.querySelectorAll('header nav a').forEach(a => { if (a.getAttribute('href') === path) a.setAttribute('aria-current', 'page'); });
   [C, MODEL] = await Promise.all([fetch('/static/content.json').then(r => r.json()), fetch('/api/model').then(r => r.json())]);
-  document.getElementById('demo').hidden = !MODEL.demo;
-  document.getElementById('local').hidden = MODEL.demo || !MODEL.trained;
+  const badge = document.getElementById('badge');
+  if (MODEL.trained) { badge.innerHTML = MODEL.demo ? `Demo model ${tip('badgeDemo')}` : `Research model ${tip('badge')}`; badge.hidden = false; }
   if ((path === '/student' || path === '/counsellor') && !MODEL.trained) {
     show(node(`<div class="card narrow"><h1>Model not trained yet</h1><p>Run <code>python -m ml.train --data data/raw</code>, then reload this page.</p></div>`));
     return;

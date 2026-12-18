@@ -23,6 +23,12 @@ def test_crisis_skips_llm_and_turns_are_merged():
     out = chat.reply([{"role": "user", "text": "honestly I want to die"}], None, generate=boom)
     assert out["crisis"] and "Befrienders" in out["reply"]
 
+    def later(system, turns):
+        assert "want to die" not in str(turns) and "support contacts" in turns[0]["text"]
+        return "I am glad you are still here."
+    assert not chat.reply([{"role": "user", "text": "honestly I want to die"}, {"role": "model", "text": "Please call."},
+                           {"role": "user", "text": "ok thanks"}], None, generate=later)["crisis"]
+
     seen = {}
     def fake(system, turns):
         seen.update(system=system, turns=turns)

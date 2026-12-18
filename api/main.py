@@ -11,13 +11,13 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from api import chat
+from api import chat, demo
 from ml import config
 
 HERE = Path(__file__).resolve().parent
@@ -136,8 +136,32 @@ def model_info():
 
 @app.get("/api/results")
 def results():
-    return {**model_info(), "results": _read(config.RESULTS / "results.json"),
-            "insights": _read(config.RESULTS / "insights.json")}
+    """Aggregate scores only. Files a server does not have come back as null and the page leaves that section out."""
+    names = ("results", "insights", "binary", "comparison", "comparison_binary", "boost", "learning_curve")
+    out = {n: _read(config.RESULTS / f"{n}.json") for n in names}
+    for e in ((out["insights"] or {}).get("errors") or {}).values():   # per-person rows are not for the page
+        e.pop("misclassified", None)
+    return {**model_info(), **out}
+
+
+class RunIn(BaseModel):
+    command: Literal["predict", "train", "results"]
+    text: str = Field("", max_length=3000)
+
+
+@app.post("/api/run")
+def run_demo(body: RunIn):
+    """The research page's terminal: streams plain text, one line at a time."""
+    text = body.text.strip()
+    if body.command == "predict" and not text:
+        raise HTTPException(400, "Type a sentence to score")
+    if body.command == "results":
+        lines = demo.results()
+    else:
+        p = warm_predictor()
+        lines = demo.predict(p, text) if body.command == "predict" else demo.train(p)
+    return StreamingResponse((f"{line}\n" for line in lines), media_type="text/plain; charset=utf-8",
+                             headers={"X-Accel-Buffering": "no"})
 
 
 @app.middleware("http")

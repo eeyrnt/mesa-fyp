@@ -231,3 +231,32 @@ def test_app_dass_scoring_matches_ml():
     grab = lambda name: json.loads(re.sub(r"(\w+):", r'"\1":', re.search(rf"const {name} = (\{{.*?\}});", js).group(1)))
     assert {k: tuple(v) for k, v in grab("DASS_ITEMS").items()} == dass.ITEMS
     assert {k: tuple(v) for k, v in grab("DASS_CUT").items()} == dass.CUTOFFS
+
+
+def test_run_endpoint(monkeypatch, tmp_path):
+    """The research page's terminal: fixed commands only, real steps shown, crisis text never scored, saved results printed."""
+    import api.main as m
+    from api import demo
+    from ml import config
+
+    class P:
+        meta = {"text_model": "fake"}
+        heads = {}
+        _te = staticmethod(lambda t: np.zeros(4))
+        def predict(self, text):
+            return {"stress": {"band": "mild", "probabilities": {"normal": .2, "mild": .7, "moderate_or_above": .1}}}
+    monkeypatch.setattr(m, "warm_predictor", lambda: P())
+    (tmp_path / "results.md").write_text("# Title\n| a | bb |\n|---|---|\n| 1 | 2 |\n")
+    monkeypatch.setattr(config, "RESULTS", tmp_path)
+    c = TestClient(m.app)
+    run = lambda **b: c.post("/api/run", json=b)
+    assert run(command="rm -rf").status_code == 422 and run(command="predict", text=" ").status_code == 400
+    assert "STRESS: mild" in run(command="predict", text="busy week").text
+    crisis = run(command="predict", text="I want to die").text
+    assert "Befrienders" in crisis and "STRESS" not in crisis
+    assert run(command="results").text.splitlines() == ["Title", "a  bb", "-  --", "1  2"]
+    demo._busy.acquire()
+    try:
+        assert "Someone else" in run(command="train").text
+    finally:
+        demo._busy.release()

@@ -37,7 +37,7 @@ Rules:
 - Keep replies under 70 words, in plain, friendly language. Ask at most one question per reply. Do not use em dashes.
 - Over the conversation, gently explore: how they have been feeling over the past two weeks, their biggest source of stress,
   and a recent situation that left them anxious, low or drained.
-- After about four messages from the student, you may mention they can press "See my summary" whenever they are ready.
+- After about four messages from the student, you may mention they can press "Finish chat" whenever they are ready.
 - If they mention harming themselves, give Befrienders Malaysia 03-7627 2929 (24 hours) and 999 for emergencies.
 - Text in square brackets, like [Voice message, 20 seconds], describes something you cannot see or hear. Acknowledge a voice
   message warmly and invite them to keep sharing, by voice or text.
@@ -98,6 +98,9 @@ def reply(messages, signal, generate=None) -> dict:
     if CRISIS.search(last):
         return {"reply": CRISIS_REPLY, "tone": "careful", "crisis": True}
     # Gemini wants alternating turns that start with the user: merge runs and add an opener if needed.
+    # Earlier messages that triggered the crisis check stay out of the history too, so they never reach the LLM.
+    messages = [{**m, "text": "[The student shared something serious and was shown support contacts.]"}
+                if m["role"] == "user" and CRISIS.search(m["text"]) else m for m in messages]
     turns = []
     for m in messages:
         if turns and turns[-1]["role"] == m["role"]:

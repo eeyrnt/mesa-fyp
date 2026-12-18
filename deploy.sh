@@ -61,6 +61,9 @@ mkdir -p "$STAGE/collect/static" "$STAGE/results"
 cp -R Dockerfile requirements.txt api ml "$STAGE/"
 cp -R "$PUB_MODELS" "$STAGE/models"
 cp "$PUB_RESULTS"/{results.json,results.md} "$STAGE/results/"
+for f in binary comparison comparison_binary boost learning_curve; do   # aggregate scores for the research page
+  if [ -f "$PUB_RESULTS/$f.json" ]; then cp "$PUB_RESULTS/$f.json" "$STAGE/results/"; fi
+done
 # Drop participant codes from the per-person error list (keep the bands) and the local folder path from meta.json.
 python3 - "$PUB_RESULTS/insights.json" "$STAGE/results/insights.json" "$STAGE/models/meta.json" <<'PY'
 import json, sys

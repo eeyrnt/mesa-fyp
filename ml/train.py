@@ -42,7 +42,7 @@ def _loo(Xt, Xs, y, audio, pool, k, C, extra, pca=None, splits=(None, None)):
     return Pt, Ps
 
 
-def cross_validate(Xt, Xs, y, k, C=0.1, audio=None, extra=None, pca=None, splits=(None, None)):
+def cross_validate(Xt, Xs, y, k, C=0.1, audio=None, extra=None, pca=None, splits=(None, None), log=None):
     """Out-of-fold probabilities for every participant (speech and fusion rows are zero where audio is False).
     pca = components for the text head (fitted inside each training fold)."""
     audio = np.ones(len(y), bool) if audio is None else np.asarray(audio, bool)
@@ -56,6 +56,8 @@ def cross_validate(Xt, Xs, y, k, C=0.1, audio=None, extra=None, pca=None, splits
         a = tune_alpha(it[m], is_[m], y[m], macro_f1)
         Pf[j] = fuse(Pt[j], Ps[j], a)
         alphas.append(a)
+        if log:
+            log(len(alphas), int(audio.sum()))
     return {"text": Pt, "speech": Ps, "fusion": Pf}, alphas
 
 
@@ -174,7 +176,8 @@ def _markdown(res):
 
 
 def run(data_dir, text_embed, speech_embed, models_dir=config.MODELS, results_dir=config.RESULTS,
-        cache_dir=config.EMB_DIR, collapse3=True, C=0.1, boot=1000, pca=None, daic=False):
+        cache_dir=config.EMB_DIR, collapse3=True, C=0.1, boot=1000, pca=None, daic=False, log=None):
+    """log(subscale, rounds done, rounds in total) is called after each held-out participant (the app's live demo)."""
     df = build_table(str(data_dir))
     inc = df[df.included].reset_index(drop=True)
     audio = inc.has_audio.to_numpy(bool)
@@ -191,7 +194,8 @@ def run(data_dir, text_embed, speech_embed, models_dir=config.MODELS, results_di
     for sub in config.SUBSCALES:
         y = np.array([collapse[v] for v in inc[f"{sub}_band"]])
         ex = extra if sub == "depression" else None
-        probs, alphas = cross_validate(Xt, Xs, y, k, C, audio, ex, pca, splits)
+        probs, alphas = cross_validate(Xt, Xs, y, k, C, audio, ex, pca, splits,
+                                        log=log and (lambda i, n, sub=sub: log(sub, i, n)))
         ya, pa = y[audio], {c: p[audio] for c, p in probs.items()}       # paired comparison: participants with audio
         preds = {c: p.argmax(axis=1) for c, p in pa.items()}
         ci, diffs = bootstrap(ya, preds, boot)
